@@ -1,3 +1,4 @@
+Python
 import os
 import re
 import json
@@ -933,4 +934,51 @@ def recibir_mensajes():
                     for adj in adjuntos:
                         titulo_adj = adj.get("title") or adj.get("payload", {}).get("title")
                         if titulo_adj:
-                           contexto_producto += f" [El cliente consulta específicamente por la publicación/producto: '{titulo_adj}'. Enfócate solo en este artículo.]"
+                            contexto_producto += f" [El cliente consulta específicamente por la publicación/producto: '{titulo_adj}'. Enfócate solo en este artículo.]"
+
+                    mensaje_final = (texto + contexto_producto).strip()
+                    if mensaje_final:
+                        threading.Thread(
+                            target=procesar_respuesta_bot,
+                            args=(sender_id, mensaje_final, page_id, "messenger"),
+                            daemon=True
+                        ).start()
+
+        return "EVENT_RECEIVED", 200
+
+    # --- 2. WHATSAPP CLOUD API ---
+    if obj == "whatsapp_business_account":
+        for entry in data.get("entry", []):
+            for change in entry.get("changes", []):
+                value = change.get("value", {})
+                phone_id = value.get("metadata", {}).get("phone_number_id") or WHATSAPP_PHONE_ID
+                for msg in value.get("messages", []):
+                    msg_id = msg.get("id")
+                    if es_mensaje_wa_duplicado(msg_id):
+                        continue
+
+                    remitente = msg.get("from")
+                    if not remitente:
+                        continue
+
+                    tipo_msg = msg.get("type")
+                    texto_wa = ""
+                    if tipo_msg == "text":
+                        texto_wa = msg.get("text", {}).get("body", "").strip()
+                    elif tipo_msg == "interactive":
+                        inter = msg.get("interactive", {})
+                        reply = inter.get("button_reply") or inter.get("list_reply") or {}
+                        texto_wa = (reply.get("title") or reply.get("id") or "").strip()
+                    elif tipo_msg == "button":
+                        texto_wa = (msg.get("button", {}).get("text") or "").strip()
+
+                    if texto_wa:
+                        threading.Thread(
+                            target=procesar_respuesta_bot,
+                            args=(remitente, texto_wa, phone_id, "whatsapp"),
+                            daemon=True
+                        ).start()
+
+        return "EVENT_RECEIVED", 200
+
+    return "EVENT_RECEIVED", 200
