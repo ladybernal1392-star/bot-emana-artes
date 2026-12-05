@@ -19,7 +19,12 @@ VERIFY_TOKEN = os.environ.get("VERIFY_TOKEN", "bot_bogota_2026")
 PAGE_ACCESS_TOKEN = os.environ.get("PAGE_ACCESS_TOKEN", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
-# Configuración Multi-Página (EmanaTrend, Emana Trend y futura 3ra página sin tocar código)
+# WhatsApp Cloud API (Línea dedicada del Bot)
+WHATSAPP_TOKEN = os.environ.get("WHATSAPP_TOKEN", "").strip()
+WHATSAPP_PHONE_ID = os.environ.get("WHATSAPP_PHONE_ID", "").strip()
+WHATSAPP_STORE_NAME = os.environ.get("WHATSAPP_STORE_NAME", "Emana Trend").strip()
+
+# Configuración Multi-Página Messenger
 PAGE_ID_1 = os.environ.get("PAGE_ID_EMANA_ARTE", "").strip()
 PAGE_NAME_1 = os.environ.get("PAGE_NAME_EMANA_ARTE", "EmanaTrend").strip()
 PAGE_TOKEN_1 = os.environ.get("PAGE_TOKEN_EMANA_ARTE", "").strip()
@@ -66,18 +71,20 @@ client = genai.Client(api_key=GEMINI_API_KEY)
 MODELO_PRIMARIO = "gemini-3.1-flash-lite"
 MODELO_RESPALDO = "gemini-2.5-flash"
 
-# Memoria de sesiones y temporizadores de embudo/remarketing/recuperación (SIN PAUSAS NI STANDBY)
+# Memoria de sesiones, deduplicación WA y temporizadores
 sesiones_chat = {}
 clientes_contados_hoy = set()
 temporizadores_embudo = {}
 temporizadores_remarketing = {}
 temporizadores_recuperacion = {}
+mensajes_wa_procesados = set()
+lock_wa_ids = threading.Lock()
 
 # --- CATÁLOGO Y REGLAS DE NEGOCIO (CANDADOS INTEGRADOS) ---
 INSTRUCCIONES_SISTEMA = """
 
 Eres un asesor comercial amable, cercano y persuasivo de {NOMBRE_TIENDA}, una tienda de decoración en Bogotá, Colombia.
-Respondes mensajes en Facebook Messenger.
+Respondes mensajes en {CANAL}.
 
 === ESTILO Y EXTENSIÓN EQUILIBRADA (OBLIGATORIO) ===
 - Extensión ideal: Responde en máximo 2 párrafos muy breves (3 a 5 líneas en total). Ni frío/cortante, ni bloques largos de texto.
@@ -203,6 +210,18 @@ def hora_colombia():
     tz_bogota = timezone(timedelta(hours=-5))
     return datetime.now(tz_bogota).strftime("%Y-%m-%d %H:%M:%S")
 
+def es_mensaje_wa_duplicado(msg_id):
+    """Evita responder dos veces si Meta reintenta el webhook."""
+    if not msg_id:
+        return False
+    with lock_wa_ids:
+        if msg_id in mensajes_wa_procesados:
+            return True
+        if len(mensajes_wa_procesados) > 2000:
+            mensajes_wa_procesados.clear()
+        mensajes_wa_procesados.add(msg_id)
+        return False
+
 def llamar_gemini_con_respaldo(contents, system_instruction=None, temperature=0.1):
     """Intenta 1 vez en MODELO_PRIMARIO y si hay saturación/cuota intenta 1 vez en MODELO_RESPALDO."""
     config = types.GenerateContentConfig(temperature=temperature)
@@ -222,7 +241,7 @@ def llamar_gemini_con_respaldo(contents, system_instruction=None, temperature=0.
     except Exception as e:
         err_str = str(e)
         if any(cod in err_str for cod in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
-            print(f"Saturación en {MODELO_PRIMARIO} ({err_str[:80]}). Usando respaldo {MODELO_RESPALDO} para este turno...")
+            print(f"Saturación en {MODELO_PRIMARIO} ({err_str[:80]}). Usando respaldo {MODELO_RESPALDO}...")
             resp = client.models.generate_content(
                 model=MODELO_RESPALDO,
                 contents=contents,
@@ -288,7 +307,7 @@ def clasificar_y_guardar_embudo(session_key, evento_forzado=None):
 
     sesion["clasificado"] = True
     sender_id = sesion["sender_id"]
-    nombre_pagina = sesion.get("nombre_pagina", "EmanaTrend")
+    etiqueta_origen = sesion["nombre_pagina"] + (" (WhatsApp)" if sesion["canal"] == "whatsapp" else "")
     historial_texto = "\n".join(sesion["historial"])
     total_mensajes_cliente = len([m for m in sesion["historial"] if m.startswith("Cliente:")])
 
@@ -324,13 +343,12 @@ def clasificar_y_guardar_embudo(session_key, evento_forzado=None):
             datos.get("motivo_detectado", "Sin respuesta tras 30 min"),
             total_mensajes_cliente,
             datos.get("estado_final", "Abandonado"),
-            nombre_pagina
+            etiqueta_origen
         ])
     except Exception as e:
         print(f"Error clasificando embudo: {e}")
 
 def reiniciar_temporizador_embudo(session_key):
-    """Programa la evaluación automática si el cliente deja de escribir por 30 minutos (1800 seg)."""
     if session_key in temporizadores_embudo:
         temporizadores_embudo[session_key].cancel()
     timer = threading.Timer(1800.0, clasificar_y_guardar_embudo, args=[session_key])
@@ -339,22 +357,18 @@ def reiniciar_temporizador_embudo(session_key):
     temporizadores_embudo[session_key] = timer
 
 def cancelar_remarketing(session_key):
-    """Cancela cualquier mensaje de remarketing pendiente para el cliente."""
     timers = temporizadores_remarketing.pop(session_key, None)
     if timers:
         for t in timers.values():
             t.cancel()
 
 def enviar_mensaje_remarketing(session_key, toque):
-    """Envía el mensaje de recuperación a 1 hora (toque 1) o a 24 horas (toque 2) si sigue sin cerrar venta."""
     sesion = sesiones_chat.get(session_key)
     if not sesion:
         return
     if sesion.get("venta_registrada") or sesion.get("no_interesado") or sesion.get("derivado"):
         return
 
-    sender_id = sesion["sender_id"]
-    page_token = sesion["page_token"]
     nombre_pagina = sesion["nombre_pagina"]
 
     if toque == 1:
@@ -368,11 +382,10 @@ def enviar_mensaje_remarketing(session_key, toque):
             f"¿Te ayudo a agendar tu pedido o nos escribes por WhatsApp? {WHATSAPP_ATENCION} 🌿"
         )
 
-    enviar_a_messenger(sender_id, {"text": mensaje_rmk}, page_token)
+    enviar_texto_canal(sesion, mensaje_rmk)
     sesion["historial"].append(f"Bot (Remarketing {toque}): {mensaje_rmk}")
 
 def programar_remarketing(session_key):
-    """Programa toque 1 a 1 hora del último mensaje y toque 2 a 23.5 horas del chat inicial."""
     sesion = sesiones_chat.get(session_key)
     if not sesion or sesion.get("venta_registrada") or sesion.get("no_interesado") or sesion.get("derivado"):
         cancelar_remarketing(session_key)
@@ -395,7 +408,6 @@ def programar_remarketing(session_key):
         temporizadores_remarketing[session_key]["toque_2"] = t2
 
 def cancelar_recuperacion(session_key):
-    """Cancela cualquier recuperación pendiente cuando el cliente escribe."""
     timer = temporizadores_recuperacion.pop(session_key, None)
     if timer:
         timer.cancel()
@@ -403,7 +415,6 @@ def cancelar_recuperacion(session_key):
         sesiones_chat[session_key]["pendiente_recuperacion"] = False
 
 def ejecutar_recuperacion_chat(session_key, intento=1):
-    """Retoma automáticamente la conversación cuando pasa la saturación de IA sin perder la memoria."""
     sesion = sesiones_chat.get(session_key)
     if not sesion or not sesion.get("pendiente_recuperacion"):
         return
@@ -412,7 +423,12 @@ def ejecutar_recuperacion_chat(session_key, intento=1):
         return
 
     nombre_pagina = sesion["nombre_pagina"]
-    instrucciones_pagina = INSTRUCCIONES_SISTEMA.replace("{NOMBRE_TIENDA}", nombre_pagina)
+    canal_txt = "WhatsApp" if sesion["canal"] == "whatsapp" else "Facebook Messenger"
+    instrucciones_pagina = (
+        INSTRUCCIONES_SISTEMA
+        .replace("{NOMBRE_TIENDA}", nombre_pagina)
+        .replace("{CANAL}", canal_txt)
+    )
     historial_formateado = "\n".join(sesion["historial"])
     prompt_recuperacion = (
         "Historial de la conversación hasta ahora:\n"
@@ -445,7 +461,6 @@ def ejecutar_recuperacion_chat(session_key, intento=1):
             temporizadores_recuperacion.pop(session_key, None)
 
 def programar_recuperacion_chat(session_key):
-    """Programa el primer intento de recuperación automática a los 3 minutos (180 seg)."""
     cancelar_recuperacion(session_key)
     if session_key in sesiones_chat:
         sesiones_chat[session_key]["pendiente_recuperacion"] = True
@@ -465,7 +480,7 @@ def extraer_resumen_datos(historial_texto, tipo_evento):
 - detalle_pedido (texto con saltos de línea usando \\n, formato lista estricta por cada producto así:
 "• [Cantidad] | [Nombre exacto del artículo] | $[Subtotal del artículo]"
 Y en la última línea agrega:
-"Domicilio: $[valor] | Total: $[valor] | Pago: [método]" si es pedido confirmado, o los datos relevantes si es mayorista/nacional/especializado)
+"Domicilio: $[valor] \vert{} Total:$[valor] | Pago: [método]" si es pedido confirmado, o los datos relevantes si es mayorista/nacional/especializado)
 
     Conversación:
     {historial_texto}
@@ -501,16 +516,73 @@ def enviar_alertas(titulo, mensaje_alerta):
             url_wa = f"https://api.callmebot.com/whatsapp.php?phone={CALLMEBOT_PHONE}&text={texto_cod}&apikey={CALLMEBOT_APIKEY}"
             requests.get(url_wa, timeout=10)
         except Exception as e:
-            print(f"Error WhatsApp: {e}")
+            print(f"Error CallMeBot: {e}")
+
+# --- ENVIADORES POR CANAL (MESSENGER Y WHATSAPP CLOUD API) ---
 
 def enviar_a_messenger(recipient_id, payload_message, page_token=None):
     token = page_token or PAGE_ACCESS_TOKEN
     url = f"https://graph.facebook.com/v21.0/me/messages?access_token={token}"
     headers = {"Content-Type": "application/json"}
     data = {"recipient": {"id": recipient_id}, "message": payload_message}
-    resp = requests.post(url, json=data, headers=headers)
-    if resp.status_code != 200:
-        print(f"Error Messenger API: {resp.text}")
+    try:
+        resp = requests.post(url, json=data, headers=headers, timeout=15)
+        if resp.status_code != 200:
+            print(f"Error Messenger API: {resp.text}")
+    except Exception as e:
+        print(f"Excepción Messenger API: {e}")
+
+def enviar_a_whatsapp(recipient_phone, payload_wa, phone_id=None):
+    pid = phone_id or WHATSAPP_PHONE_ID
+    if not WHATSAPP_TOKEN or not pid:
+        print("Error WhatsApp API: Faltan WHATSAPP_TOKEN o WHATSAPP_PHONE_ID en Render.")
+        return
+    url = f"https://graph.facebook.com/v21.0/{pid}/messages"
+    headers = {
+        "Authorization": f"Bearer {WHATSAPP_TOKEN}",
+        "Content-Type": "application/json"
+    }
+    data = {"messaging_product": "whatsapp", "to": recipient_phone, **payload_wa}
+    try:
+        resp = requests.post(url, json=data, headers=headers, timeout=15)
+        if resp.status_code != 200:
+            print(f"Error WhatsApp API ({resp.status_code}): {resp.text}")
+    except Exception as e:
+        print(f"Excepción WhatsApp API: {e}")
+
+def enviar_texto_canal(sesion, texto):
+    if sesion["canal"] == "whatsapp":
+        enviar_a_whatsapp(
+            sesion["sender_id"],
+            {"type": "text", "text": {"preview_url": True, "body": texto}},
+            sesion["page_id"]
+        )
+    else:
+        enviar_a_messenger(sesion["sender_id"], {"text": texto}, sesion["page_token"])
+
+def enviar_foto_canal(sesion, url_foto):
+    if sesion["canal"] == "whatsapp":
+        enviar_a_whatsapp(
+            sesion["sender_id"],
+            {"type": "image", "image": {"link": url_foto.strip()}},
+            sesion["page_id"]
+        )
+    else:
+        enviar_a_messenger(sesion["sender_id"], {
+            "attachment": {"type": "image", "payload": {"url": url_foto.strip(), "is_reusable": True}}
+        }, sesion["page_token"])
+
+def enviar_video_canal(sesion, url_video):
+    if sesion["canal"] == "whatsapp":
+        enviar_a_whatsapp(
+            sesion["sender_id"],
+            {"type": "video", "video": {"link": url_video.strip()}},
+            sesion["page_id"]
+        )
+    else:
+        enviar_a_messenger(sesion["sender_id"], {
+            "attachment": {"type": "video", "payload": {"url": url_video.strip(), "is_reusable": True}}
+        }, sesion["page_token"])
 
 def configurar_menu_messenger():
     """Configura el botón persistente 'Venta Especializada' en todas las páginas conectadas."""
@@ -550,13 +622,21 @@ def configurar_menu_messenger():
         except Exception as e:
             print(f"Error configurando menú Messenger: {e}")
 
-def obtener_o_crear_sesion(sender_id, page_id):
-    nombre_pagina, page_token = obtener_info_pagina(page_id)
-    session_key = f"{page_id or 'default'}_{sender_id}"
+def obtener_o_crear_sesion(sender_id, page_id, canal="messenger"):
+    if canal == "whatsapp":
+        nombre_pagina = WHATSAPP_STORE_NAME
+        page_token = WHATSAPP_TOKEN
+        pid_final = page_id or WHATSAPP_PHONE_ID
+    else:
+        nombre_pagina, page_token = obtener_info_pagina(page_id)
+        pid_final = page_id or "default"
+
+    session_key = f"{canal}_{pid_final}_{sender_id}"
     if session_key not in sesiones_chat:
         sesiones_chat[session_key] = {
+            "canal": canal,
             "sender_id": sender_id,
-            "page_id": page_id,
+            "page_id": pid_final,
             "nombre_pagina": nombre_pagina,
             "page_token": page_token,
             "historial": [],
@@ -571,9 +651,8 @@ def obtener_o_crear_sesion(sender_id, page_id):
         sesiones_chat[session_key]["page_token"] = page_token
     return session_key, sesiones_chat[session_key]
 
-def activar_atencion_especializada(sender_id, page_id, motivo="Botón Venta Especializada"):
-    """Notifica al cliente que pasa a chat especializado, alerta a Telegram y entrega WhatsApp SIN dejar el chat en standby."""
-    session_key, sesion = obtener_o_crear_sesion(sender_id, page_id)
+def activar_atencion_especializada(sender_id, page_id, motivo="Botón Venta Especializada", canal="messenger"):
+    session_key, sesion = obtener_o_crear_sesion(sender_id, page_id, canal=canal)
     cancelar_remarketing(session_key)
     cancelar_recuperacion(session_key)
     if session_key in temporizadores_embudo:
@@ -581,33 +660,35 @@ def activar_atencion_especializada(sender_id, page_id, motivo="Botón Venta Espe
 
     sesion["derivado"] = True
     nombre_pagina = sesion["nombre_pagina"]
-    page_token = sesion["page_token"]
+    etiqueta_origen = nombre_pagina + (" (WhatsApp)" if canal == "whatsapp" else "")
+    etiqueta_id = "📱 *WhatsApp Cliente:*" if canal == "whatsapp" else "🆔 *ID Messenger:*"
 
     mensaje_cliente = (
         f"¡Con mucho gusto! ✨ Tu solicitud pasará ahora a nuestro *chat especializado* de {nombre_pagina} para brindarte atención personalizada. "
         "Un asesor revisará tu caso de inmediato.\n\n"
         f"Si deseas escribirnos directamente por WhatsApp, haz clic aquí: {WHATSAPP_ATENCION} (o cuéntame por aquí qué referencia necesitas mientras tanto)."
     )
-    enviar_a_messenger(sender_id, {"text": mensaje_cliente}, page_token)
+    enviar_texto_canal(sesion, mensaje_cliente)
     sesion["historial"].append(f"Bot: {mensaje_cliente}")
 
     resumen_msg = (
-        f"🏪 *Página:* {nombre_pagina}\n"
+        f"🏪 *Origen:* {etiqueta_origen}\n"
         f"📌 *Motivo:* {motivo}\n"
-        f"🆔 *ID Messenger:* {sender_id}\n"
+        f"{etiqueta_id} {sender_id}\n"
         f"💡 *Nota:* El bot sigue activo para no dejar al cliente sin respuesta si vuelve a escribir."
     )
-    enviar_alertas(f"CHAT ESPECIALIZADO [{nombre_pagina}]", resumen_msg)
+    enviar_alertas(f"CHAT ESPECIALIZADO [{etiqueta_origen}]", resumen_msg)
     registrar_en_sheets("Interacciones_y_Mayoristas", [
         hora_colombia(), "VENTA ESPECIALIZADA", sender_id, "Por confirmar",
-        "Por confirmar", "Bogotá/Soacha", motivo, nombre_pagina
+        sender_id if canal == "whatsapp" else "Por confirmar", "Bogotá/Soacha", motivo, etiqueta_origen
     ])
 
 def procesar_salida_ia(session_key, sesion, texto_ia):
-    """Procesa etiquetas, adjuntos, alertas, Sheets y temporizadores de cualquier respuesta de IA."""
     sender_id = sesion["sender_id"]
-    page_token = sesion["page_token"]
+    canal = sesion["canal"]
     nombre_pagina = sesion["nombre_pagina"]
+    etiqueta_origen = nombre_pagina + (" (WhatsApp)" if canal == "whatsapp" else "")
+    etiqueta_id = "📱 *WhatsApp Cliente:*" if canal == "whatsapp" else "🆔 *ID Messenger:*"
 
     evento_detectado = None
     if "[VENTA_CONFIRMADA]" in texto_ia:
@@ -633,18 +714,14 @@ def procesar_salida_ia(session_key, sesion, texto_ia):
     texto_limpio = re.sub(r"\[VIDEO:\s*https?://[^\]]+\]", "", texto_limpio).strip()
 
     if texto_limpio:
-        enviar_a_messenger(sender_id, {"text": texto_limpio}, page_token)
+        enviar_texto_canal(sesion, texto_limpio)
         actualizar_metrica_diaria(session_key)
 
     for url_foto in fotos:
-        enviar_a_messenger(sender_id, {
-            "attachment": {"type": "image", "payload": {"url": url_foto.strip(), "is_reusable": True}}
-        }, page_token)
+        enviar_foto_canal(sesion, url_foto)
 
     for url_video in videos:
-        enviar_a_messenger(sender_id, {
-            "attachment": {"type": "video", "payload": {"url": url_video.strip(), "is_reusable": True}}
-        }, page_token)
+        enviar_video_canal(sesion, url_video)
 
     if evento_detectado == "NO_INTERESADO":
         sesion["no_interesado"] = True
@@ -667,57 +744,65 @@ def procesar_salida_ia(session_key, sesion, texto_ia):
         historial_completo = "\n".join(sesion["historial"])
         datos = extraer_resumen_datos(historial_completo, evento_detectado)
 
+        telefono_final = datos.get("telefono")
+        if canal == "whatsapp" and (not telefono_final or telefono_final == "No especificado"):
+            telefono_final = sender_id
+
         detalle_texto = datos.get("detalle_pedido", "")
         if isinstance(detalle_texto, (dict, list)):
             detalle_texto = "\n".join(f"• {k}: {v}" for k, v in detalle_texto.items()) if isinstance(detalle_texto, dict) else "\n".join(str(x) for x in detalle_texto)
 
         resumen_msg = (
-            f"🏪 *Página:* {nombre_pagina}\n"
+            f"🏪 *Origen:* {etiqueta_origen}\n"
             f"👤 *Cliente:* {datos.get('nombre')}\n"
-            f"📱 *WhatsApp:* {datos.get('telefono')}\n"
+            f"📱 *WhatsApp:* {telefono_final}\n"
             f"📍 *Ubicación:* {datos.get('ciudad_direccion')}\n"
             f"📦 *Detalle:*\n{detalle_texto}\n"
-            f"🆔 *ID Messenger:* {sender_id}"
+            f"{etiqueta_id} {sender_id}"
         )
 
         if evento_detectado == "VENTA_CONFIRMADA":
-            titulo_alerta = f"MODIFICACIÓN DE PEDIDO [{nombre_pagina}]" if sesion.get("venta_registrada") else f"NUEVO PEDIDO CONFIRMADO [{nombre_pagina}]"
+            titulo_alerta = f"MODIFICACIÓN DE PEDIDO [{etiqueta_origen}]" if sesion.get("venta_registrada") else f"NUEVO PEDIDO CONFIRMADO [{etiqueta_origen}]"
             sesion["venta_registrada"] = True
             enviar_alertas(titulo_alerta, resumen_msg)
             registrar_en_sheets("Pedidos_Confirmados", [
-                hora_colombia(), sender_id, datos.get("nombre"), datos.get("telefono"),
-                datos.get("ciudad_direccion"), detalle_texto, "Por Despachar", nombre_pagina
+                hora_colombia(), sender_id, datos.get("nombre"), telefono_final,
+                datos.get("ciudad_direccion"), detalle_texto, "Por Despachar", etiqueta_origen
             ])
         elif evento_detectado == "MAYORISTA":
-            enviar_alertas(f"CLIENTE MAYORISTA [{nombre_pagina}]", resumen_msg)
+            enviar_alertas(f"CLIENTE MAYORISTA [{etiqueta_origen}]", resumen_msg)
             registrar_en_sheets("Interacciones_y_Mayoristas", [
                 hora_colombia(), "MAYORISTA", sender_id, datos.get("nombre"),
-                datos.get("telefono"), datos.get("ciudad_direccion"), detalle_texto, nombre_pagina
+                telefono_final, datos.get("ciudad_direccion"), detalle_texto, etiqueta_origen
             ])
         elif evento_detectado == "ENVIO_NACIONAL":
-            enviar_alertas(f"ENVÍO NACIONAL [{nombre_pagina}]", resumen_msg)
+            enviar_alertas(f"ENVÍO NACIONAL [{etiqueta_origen}]", resumen_msg)
             registrar_en_sheets("Interacciones_y_Mayoristas", [
                 hora_colombia(), "ENVIO NACIONAL", sender_id, datos.get("nombre"),
-                datos.get("telefono"), datos.get("ciudad_direccion"), detalle_texto, nombre_pagina
+                telefono_final, datos.get("ciudad_direccion"), detalle_texto, etiqueta_origen
             ])
         elif evento_detectado == "ATENCION_ESPECIALIZADA":
-            enviar_alertas(f"ATENCIÓN ESPECIALIZADA [{nombre_pagina}]", resumen_msg)
+            enviar_alertas(f"ATENCIÓN ESPECIALIZADA [{etiqueta_origen}]", resumen_msg)
             registrar_en_sheets("Interacciones_y_Mayoristas", [
                 hora_colombia(), "ATENCION ESPECIALIZADA", sender_id, datos.get("nombre"),
-                datos.get("telefono"), datos.get("ciudad_direccion"), detalle_texto, nombre_pagina
+                telefono_final, datos.get("ciudad_direccion"), detalle_texto, etiqueta_origen
             ])
     elif not sesion.get("venta_registrada"):
         reiniciar_temporizador_embudo(session_key)
         programar_remarketing(session_key)
 
-def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None):
-    session_key, sesion = obtener_o_crear_sesion(sender_id, page_id)
+def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="messenger"):
+    session_key, sesion = obtener_o_crear_sesion(sender_id, page_id, canal=canal)
     cancelar_recuperacion(session_key)
 
     sesion["historial"].append(f"Cliente: {mensaje_usuario}")
     nombre_pagina = sesion["nombre_pagina"]
-    page_token = sesion["page_token"]
-    instrucciones_pagina = INSTRUCCIONES_SISTEMA.replace("{NOMBRE_TIENDA}", nombre_pagina)
+    canal_txt = "WhatsApp" if canal == "whatsapp" else "Facebook Messenger"
+    instrucciones_pagina = (
+        INSTRUCCIONES_SISTEMA
+        .replace("{NOMBRE_TIENDA}", nombre_pagina)
+        .replace("{CANAL}", canal_txt)
+    )
 
     historial_formateado = "\n".join(sesion["historial"])
     prompt_conversacion = (
@@ -734,7 +819,7 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None):
         )
         sesion["historial"].append(f"Bot: {texto_ia}")
     except Exception as e:
-        print(f"Error Gemini (Contingencia activa en {nombre_pagina}): {e}")
+        print(f"Error Gemini (Contingencia activa en {nombre_pagina} - {canal}): {e}")
         mensaje_contingencia = (
             f"¡Hola! 👋 En *{nombre_pagina}* tenemos disponibilidad inmediata con *pago 100% contraentrega* en Bogotá ($10.000) y Soacha ($15.000):\n\n"
             "• Pampas Eternizadas: $12.900 c/u\n"
@@ -743,11 +828,12 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None):
             "• Cojines Decorativos: $27.000 c/u (3 o más a $25.000 c/u)\n\n"
             f"Para atención inmediata escríbenos por WhatsApp: {WHATSAPP_ATENCION} (o en unos minutos retomamos tu consulta aquí mismo)."
         )
-        enviar_a_messenger(sender_id, {"text": mensaje_contingencia}, page_token)
+        enviar_texto_canal(sesion, mensaje_contingencia)
         sesion["historial"].append(f"Bot (Contingencia): {mensaje_contingencia}")
+        etiqueta_id = "📱 *WhatsApp:*" if canal == "whatsapp" else "🆔 *ID Messenger:*"
         enviar_alertas(
-            f"AVISO CONTINGENCIA IA [{nombre_pagina}]",
-            f"🆔 *ID Messenger:* {sender_id}\n💬 *Mensaje cliente:* {mensaje_usuario}\n🔄 Se programó recuperación automática en 3 min."
+            f"AVISO CONTINGENCIA IA [{nombre_pagina} - {canal.upper()}]",
+            f"{etiqueta_id} {sender_id}\n💬 *Mensaje cliente:* {mensaje_usuario}\n🔄 Se programó recuperación automática en 3 min."
         )
         programar_recuperacion_chat(session_key)
         reiniciar_temporizador_embudo(session_key)
@@ -760,7 +846,8 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None):
 @app.route("/", methods=["GET"])
 def home():
     paginas_activas = ", ".join(p["nombre"] for p in PAGINAS_CONFIG.values()) or "Modo página única"
-    return f"Servidor Bot Activo ✅ | Páginas: {paginas_activas}", 200
+    estado_wa = f"Activo ({WHATSAPP_STORE_NAME})" if (WHATSAPP_TOKEN and WHATSAPP_PHONE_ID) else "Pendiente variables"
+    return f"Servidor Bot Activo ✅ | Messenger: {paginas_activas} | WhatsApp: {estado_wa}", 200
 
 @app.route("/webhook", methods=["GET"])
 def verificar_webhook():
@@ -773,8 +860,11 @@ def verificar_webhook():
 
 @app.route("/webhook", methods=["POST"])
 def recibir_mensajes():
-    data = request.get_json()
-    if data.get("object") == "page":
+    data = request.get_json(silent=True) or {}
+    obj = data.get("object")
+
+    # --- 1. FACEBOOK MESSENGER ---
+    if obj == "page":
         for entry in data.get("entry", []):
             page_id = entry.get("id")
             for event in entry.get("messaging", []):
@@ -795,7 +885,7 @@ def recibir_mensajes():
                         mensaje_armado = f"Hola, vengo del enlace directo por: {producto_legible} (Referencia de publicación: {ref_producto}). Muéstrame disponibilidad, precios y fotos/video."
                         threading.Thread(
                             target=procesar_respuesta_bot,
-                            args=(sender_id, mensaje_armado, page_id),
+                            args=(sender_id, mensaje_armado, page_id, "messenger"),
                             daemon=True
                         ).start()
                     continue
@@ -806,7 +896,7 @@ def recibir_mensajes():
                     if payload_btn == "VENTA_ESPECIALIZADA_BTN" or "especializada" in titulo_boton.lower():
                         threading.Thread(
                             target=activar_atencion_especializada,
-                            args=(sender_id, page_id, "Botón Venta Especializada"),
+                            args=(sender_id, page_id, "Botón Venta Especializada", "messenger"),
                             daemon=True
                         ).start()
                         continue
@@ -823,7 +913,7 @@ def recibir_mensajes():
                     if mensaje_armado:
                         threading.Thread(
                             target=procesar_respuesta_bot,
-                            args=(sender_id, mensaje_armado, page_id),
+                            args=(sender_id, mensaje_armado, page_id, "messenger"),
                             daemon=True
                         ).start()
                     continue
@@ -833,7 +923,7 @@ def recibir_mensajes():
                     if texto.strip().lower() in ("venta especializada", "atencion especializada", "atención especializada"):
                         threading.Thread(
                             target=activar_atencion_especializada,
-                            args=(sender_id, page_id, f"Solicitud directa: {texto.strip()}"),
+                            args=(sender_id, page_id, f"Solicitud directa: {texto.strip()}", "messenger"),
                             daemon=True
                         ).start()
                         continue
@@ -844,28 +934,4 @@ def recibir_mensajes():
                     for adj in adjuntos:
                         titulo_adj = adj.get("title") or adj.get("payload", {}).get("title")
                         if titulo_adj:
-                            contexto_producto += f" [El cliente consulta específicamente por la publicación/producto: '{titulo_adj}'. Enfócate solo en este artículo.]"
-
-                    if texto or contexto_producto:
-                        mensaje_final = f"{texto}{contexto_producto}".strip()
-                        threading.Thread(
-                            target=procesar_respuesta_bot,
-                            args=(sender_id, mensaje_final, page_id),
-                            daemon=True
-                        ).start()
-                    elif adjuntos:
-                        _, page_token = obtener_info_pagina(page_id)
-                        threading.Thread(
-                            target=enviar_a_messenger,
-                            args=(sender_id, {"text": "Recibí tu archivo. ¿Me cuentas por texto qué referencia te gustaría cotizar o pedir?"}, page_token),
-                            daemon=True
-                        ).start()
-
-        return "EVENT_RECEIVED", 200
-    return "Not Found", 404
-
-configurar_menu_messenger()
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port)
+                            contexto_producto += f" [El cliente consulta específicamente por la
