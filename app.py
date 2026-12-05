@@ -933,4 +933,4 @@ def recibir_mensajes():
                     for adj in adjuntos:
                         titulo_adj = adj.get("title") or adj.get("payload", {}).get("title")
                         if titulo_adj:
-                            contexto_producto += f" [El cliente consulta específicamente por la
+                           contexto_producto += f" [El cliente consulta específicamente por la publicación/producto: '{titulo_adj}'. Enfócate solo en este artículo.]"
