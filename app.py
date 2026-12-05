@@ -52,11 +52,11 @@ def obtener_info_pagina(page_id):
         return PAGINAS_CONFIG[page_id]["nombre"], PAGINAS_CONFIG[page_id]["token"]
     return "EmanaTrend", PAGE_ACCESS_TOKEN
 
-# Alertas (Telegram y WhatsApp)
-TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
-CALLMEBOT_PHONE = os.environ.get("CALLMEBOT_PHONE", "")
-CALLMEBOT_APIKEY = os.environ.get("CALLMEBOT_APIKEY", "")
+# Alertas y Espejo (Telegram y WhatsApp)
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+CALLMEBOT_PHONE = os.environ.get("CALLMEBOT_PHONE", "").strip()
+CALLMEBOT_APIKEY = os.environ.get("CALLMEBOT_APIKEY", "").strip()
 
 # WhatsApp Atención Personalizada
 WHATSAPP_ATENCION = "https://wa.me/573229640360"
@@ -79,6 +79,7 @@ temporizadores_remarketing = {}
 temporizadores_recuperacion = {}
 mensajes_wa_procesados = set()
 lock_wa_ids = threading.Lock()
+mapa_tg_mensajes = {}  # tg_message_id -> session_key para responder citando en Telegram
 
 # --- CATÁLOGO Y REGLAS DE NEGOCIO (CANDADOS INTEGRADOS) ---
 INSTRUCCIONES_SISTEMA = """
@@ -124,7 +125,7 @@ Respondes mensajes en {CANAL}.
   - Compártele nuestro WhatsApp directo de atención personalizada: https://wa.me/573229640360 e indícale que también puede dejarnos su nombre y WhatsApp por aquí para escribirle de inmediato.
   - Escribe al final de esa respuesta la etiqueta exacta: [ATENCION_ESPECIALIZADA]
 6. DETECCIÓN DE RECHAZO O DESINTERÉS:
-  - Si el cliente indica explícitamente que no está interesado, que le parece muy caro, que no lo quiere o que desiste de la compra, despídete de forma muy cordial dejando las puertas abiertas (y nuestro WhatsApp https://wa.me/573229640360 por si más adelante se anima) y escribe al final la etiqueta exacta: [NO_INTERESADO]
+- Si el cliente indica explícitamente que no está interesado, que le parece muy caro, que no lo quiere o que desiste de la compra, despídete de forma muy cordial dejando las puertas abiertas (y nuestro WhatsApp https://wa.me/573229640360 por si más adelante se anima) y escribe al final la etiqueta exacta: [NO_INTERESADO]
 
 === ENVÍO DE FOTOS Y VIDEOS ===
 Cuando el cliente pida ver fotos o detalles visuales de un producto (o pregunte si sigue disponible), incluye en tu respuesta las etiquetas correspondientes usando únicamente estas URLs exactas:
@@ -234,7 +235,7 @@ https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampa
 """
 
 def hora_colombia():
-    tz_bogota = timezone(timedelta(hours=...))
+    tz_bogota = timezone(timedelta(hours=-5))
     return datetime.now(tz_bogota).strftime("%Y-%m-%d %H:%M:%S")
 
 def es_mensaje_wa_duplicado(msg_id):
@@ -393,7 +394,7 @@ def enviar_mensaje_remarketing(session_key, toque):
     sesion = sesiones_chat.get(session_key)
     if not sesion:
         return
-    if sesion.get("venta_registrada") or sesion.get("no_interesado") or sesion.get("derivado"):
+    if sesion.get("venta_registrada") or sesion.get("no_interesado") or sesion.get("derivado") or sesion.get("modo_humano"):
         return
 
     nombre_pagina = sesion["nombre_pagina"]
@@ -409,12 +410,12 @@ def enviar_mensaje_remarketing(session_key, toque):
             f"¿Te ayudo a agendar tu pedido o nos escribes por WhatsApp? {WHATSAPP_ATENCION} 🌿"
         )
 
-    enviar_texto_canal(sesion, mensaje_rmk)
+    enviar_texto_canal(sesion, mensaje_rmk, espejo_tg=True, session_key=session_key)
     sesion["historial"].append(f"Bot (Remarketing {toque}): {mensaje_rmk}")
 
 def programar_remarketing(session_key):
     sesion = sesiones_chat.get(session_key)
-    if not sesion or sesion.get("venta_registrada") or sesion.get("no_interesado") or sesion.get("derivado"):
+    if not sesion or sesion.get("venta_registrada") or sesion.get("no_interesado") or sesion.get("derivado") or sesion.get("modo_humano"):
         cancelar_remarketing(session_key)
         return
 
@@ -445,7 +446,7 @@ def ejecutar_recuperacion_chat(session_key, intento=1):
     sesion = sesiones_chat.get(session_key)
     if not sesion or not sesion.get("pendiente_recuperacion"):
         return
-    if sesion.get("no_interesado"):
+    if sesion.get("no_interesado") or sesion.get("modo_humano"):
         cancelar_recuperacion(session_key)
         return
 
@@ -522,19 +523,39 @@ Y en la última línea agrega:
             "detalle_pedido": historial_texto[-300:]
         }
 
-def enviar_alertas(titulo, mensaje_alerta):
-    texto_completo = f"🚨 *{titulo}*\n🕒 {hora_colombia()}\n\n{mensaje_alerta}"
+def enviar_telegram_raw(texto, session_key=None, reply_to_message_id=None):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return None
+    url_tg = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    payload = {
+        "chat_id": TELEGRAM_CHAT_ID,
+        "text": texto
+    }
+    if reply_to_message_id:
+        payload["reply_to_message_id"] = reply_to_message_id
+    try:
+        resp = requests.post(url_tg, json=payload, timeout=10)
+        if not resp.ok:
+            print(f"Error Telegram API ({resp.status_code}): {resp.text}")
+            return None
+        data_resp = resp.json()
+        msg_id_tg = data_resp.get("result", {}).get("message_id")
+        if msg_id_tg and session_key:
+            mapa_tg_mensajes[msg_id_tg] = session_key
+            if len(mapa_tg_mensajes) > 3000:
+                llaves_viejas = list(mapa_tg_mensajes.keys())[:1000]
+                for k in llaves_viejas:
+                    mapa_tg_mensajes.pop(k, None)
+        return msg_id_tg
+    except Exception as e:
+        print(f"Excepción Telegram: {e}")
+        return None
+
+def enviar_alertas(titulo, mensaje_alerta, session_key=None):
+    texto_completo = f"🚨 {titulo}\n🕒 {hora_colombia()}\n\n{mensaje_alerta}"
 
     if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID:
-        try:
-            url_tg = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-            requests.post(url_tg, json={
-                "chat_id": TELEGRAM_CHAT_ID,
-                "text": texto_completo,
-                "parse_mode": "Markdown"
-            }, timeout=10)
-        except Exception as e:
-            print(f"Error Telegram: {e}")
+        enviar_telegram_raw(texto_completo, session_key=session_key)
 
     if CALLMEBOT_PHONE and CALLMEBOT_APIKEY:
         try:
@@ -543,6 +564,14 @@ def enviar_alertas(titulo, mensaje_alerta):
             requests.get(url_wa, timeout=10)
         except Exception as e:
             print(f"Error CallMeBot: {e}")
+
+def espejo_telegram(session_key, sesion, direccion, texto):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID or not texto:
+        return
+    canal_tag = "WA" if sesion["canal"] == "whatsapp" else "MSG"
+    icono = "👤 Cliente" if direccion == "entrada" else ("🧑‍💼 Tú (Manual)" if direccion == "manual" else "🤖 Bot")
+    cabecera = f"[{canal_tag}] {sesion['nombre_pagina']} | {sesion['sender_id']}\nKey: {session_key}\n{icono}: {texto}"
+    enviar_telegram_raw(cabecera[:3900], session_key=session_key)
 
 # --- ENVIADORES POR CANAL (MESSENGER Y WHATSAPP CLOUD API) ---
 
@@ -576,7 +605,7 @@ def enviar_a_whatsapp(recipient_phone, payload_wa, phone_id=None):
     except Exception as e:
         print(f"Excepción WhatsApp API: {e}")
 
-def enviar_texto_canal(sesion, texto):
+def enviar_texto_canal(sesion, texto, espejo_tg=False, session_key=None, direccion_espejo="bot"):
     if sesion["canal"] == "whatsapp":
         enviar_a_whatsapp(
             sesion["sender_id"],
@@ -585,6 +614,9 @@ def enviar_texto_canal(sesion, texto):
         )
     else:
         enviar_a_messenger(sesion["sender_id"], {"text": texto}, sesion["page_token"])
+
+    if espejo_tg and session_key:
+        espejo_telegram(session_key, sesion, direccion_espejo, texto)
 
 def enviar_foto_canal(sesion, url_foto):
     if sesion["canal"] == "whatsapp":
@@ -670,6 +702,7 @@ def obtener_o_crear_sesion(sender_id, page_id, canal="messenger"):
             "venta_registrada": False,
             "no_interesado": False,
             "derivado": False,
+            "modo_humano": False,
             "pendiente_recuperacion": False
         }
     else:
@@ -687,23 +720,23 @@ def activar_atencion_especializada(sender_id, page_id, motivo="Botón Venta Espe
     sesion["derivado"] = True
     nombre_pagina = sesion["nombre_pagina"]
     etiqueta_origen = nombre_pagina + (" (WhatsApp)" if canal == "whatsapp" else "")
-    etiqueta_id = "📱 *WhatsApp Cliente:*" if canal == "whatsapp" else "🆔 *ID Messenger:*"
+    etiqueta_id = "📱 WhatsApp Cliente:" if canal == "whatsapp" else "🆔 ID Messenger:"
 
     mensaje_cliente = (
         f"¡Con mucho gusto! ✨ Tu solicitud pasará ahora a nuestro *chat especializado* de {nombre_pagina} para brindarte atención personalizada. "
         "Un asesor revisará tu caso de inmediato.\n\n"
         f"Si deseas escribirnos directamente por WhatsApp, haz clic aquí: {WHATSAPP_ATENCION} (o cuéntame por aquí qué referencia necesitas mientras tanto)."
     )
-    enviar_texto_canal(sesion, mensaje_cliente)
+    enviar_texto_canal(sesion, mensaje_cliente, espejo_tg=True, session_key=session_key, direccion_espejo="bot")
     sesion["historial"].append(f"Bot: {mensaje_cliente}")
 
     resumen_msg = (
-        f"🏪 *Origen:* {etiqueta_origen}\n"
-        f"📌 *Motivo:* {motivo}\n"
+        f"🏪 Origen: {etiqueta_origen}\n"
+        f"📌 Motivo: {motivo}\n"
         f"{etiqueta_id} {sender_id}\n"
-        f"💡 *Nota:* El bot sigue activo para no dejar al cliente sin respuesta si vuelve a escribir."
+        f"🔑 Session Key: {session_key}"
     )
-    enviar_alertas(f"CHAT ESPECIALIZADO [{etiqueta_origen}]", resumen_msg)
+    enviar_alertas(f"CHAT ESPECIALIZADO [{etiqueta_origen}]", resumen_msg, session_key=session_key)
     registrar_en_sheets("Interacciones_y_Mayoristas", [
         hora_colombia(), "VENTA ESPECIALIZADA", sender_id, "Por confirmar",
         sender_id if canal == "whatsapp" else "Por confirmar", "Bogotá/Soacha", motivo, etiqueta_origen
@@ -714,7 +747,7 @@ def procesar_salida_ia(session_key, sesion, texto_ia):
     canal = sesion["canal"]
     nombre_pagina = sesion["nombre_pagina"]
     etiqueta_origen = nombre_pagina + (" (WhatsApp)" if canal == "whatsapp" else "")
-    etiqueta_id = "📱 *WhatsApp Cliente:*" if canal == "whatsapp" else "🆔 *ID Messenger:*"
+    etiqueta_id = "📱 WhatsApp Cliente:" if canal == "whatsapp" else "🆔 ID Messenger:"
 
     evento_detectado = None
     if "[VENTA_CONFIRMADA]" in texto_ia:
@@ -740,7 +773,7 @@ def procesar_salida_ia(session_key, sesion, texto_ia):
     texto_limpio = re.sub(r"\[VIDEO:\s*https?://[^\]]+\]", "", texto_limpio).strip()
 
     if texto_limpio:
-        enviar_texto_canal(sesion, texto_limpio)
+        enviar_texto_canal(sesion, texto_limpio, espejo_tg=True, session_key=session_key, direccion_espejo="bot")
         actualizar_metrica_diaria(session_key)
 
     for url_foto in fotos:
@@ -779,36 +812,37 @@ def procesar_salida_ia(session_key, sesion, texto_ia):
             detalle_texto = "\n".join(f"• {k}: {v}" for k, v in detalle_texto.items()) if isinstance(detalle_texto, dict) else "\n".join(str(x) for x in detalle_texto)
 
         resumen_msg = (
-            f"🏪 *Origen:* {etiqueta_origen}\n"
-            f"👤 *Cliente:* {datos.get('nombre')}\n"
-            f"📱 *WhatsApp:* {telefono_final}\n"
-            f"📍 *Ubicación:* {datos.get('ciudad_direccion')}\n"
-            f"📦 *Detalle:*\n{detalle_texto}\n"
-            f"{etiqueta_id} {sender_id}"
+            f"🏪 Origen: {etiqueta_origen}\n"
+            f"👤 Cliente: {datos.get('nombre')}\n"
+            f"📱 WhatsApp: {telefono_final}\n"
+            f"📍 Ubicación: {datos.get('ciudad_direccion')}\n"
+            f"📦 Detalle:\n{detalle_texto}\n"
+            f"{etiqueta_id} {sender_id}\n"
+            f"🔑 Session Key: {session_key}"
         )
 
         if evento_detectado == "VENTA_CONFIRMADA":
             titulo_alerta = f"MODIFICACIÓN DE PEDIDO [{etiqueta_origen}]" if sesion.get("venta_registrada") else f"NUEVO PEDIDO CONFIRMADO [{etiqueta_origen}]"
             sesion["venta_registrada"] = True
-            enviar_alertas(titulo_alerta, resumen_msg)
+            enviar_alertas(titulo_alerta, resumen_msg, session_key=session_key)
             registrar_en_sheets("Pedidos_Confirmados", [
                 hora_colombia(), sender_id, datos.get("nombre"), telefono_final,
                 datos.get("ciudad_direccion"), detalle_texto, "Por Despachar", etiqueta_origen
             ])
         elif evento_detectado == "MAYORISTA":
-            enviar_alertas(f"CLIENTE MAYORISTA [{etiqueta_origen}]", resumen_msg)
+            enviar_alertas(f"CLIENTE MAYORISTA [{etiqueta_origen}]", resumen_msg, session_key=session_key)
             registrar_en_sheets("Interacciones_y_Mayoristas", [
                 hora_colombia(), "MAYORISTA", sender_id, datos.get("nombre"),
                 telefono_final, datos.get("ciudad_direccion"), detalle_texto, etiqueta_origen
             ])
         elif evento_detectado == "ENVIO_NACIONAL":
-            enviar_alertas(f"ENVÍO NACIONAL [{etiqueta_origen}]", resumen_msg)
+            enviar_alertas(f"ENVÍO NACIONAL [{etiqueta_origen}]", resumen_msg, session_key=session_key)
             registrar_en_sheets("Interacciones_y_Mayoristas", [
                 hora_colombia(), "ENVIO NACIONAL", sender_id, datos.get("nombre"),
                 telefono_final, datos.get("ciudad_direccion"), detalle_texto, etiqueta_origen
             ])
         elif evento_detectado == "ATENCION_ESPECIALIZADA":
-            enviar_alertas(f"ATENCIÓN ESPECIALIZADA [{etiqueta_origen}]", resumen_msg)
+            enviar_alertas(f"ATENCIÓN ESPECIALIZADA [{etiqueta_origen}]", resumen_msg, session_key=session_key)
             registrar_en_sheets("Interacciones_y_Mayoristas", [
                 hora_colombia(), "ATENCION ESPECIALIZADA", sender_id, datos.get("nombre"),
                 telefono_final, datos.get("ciudad_direccion"), detalle_texto, etiqueta_origen
@@ -822,6 +856,11 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
     cancelar_recuperacion(session_key)
 
     sesion["historial"].append(f"Cliente: {mensaje_usuario}")
+    espejo_telegram(session_key, sesion, "entrada", mensaje_usuario)
+
+    if sesion.get("modo_humano"):
+        return
+
     nombre_pagina = sesion["nombre_pagina"]
     canal_txt = "WhatsApp" if canal == "whatsapp" else "Facebook Messenger"
     instrucciones_pagina = (
@@ -854,12 +893,13 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
             "• Cojines Decorativos: $27.000 c/u (3 o más a $25.000 c/u)\n\n"
             f"Para atención inmediata escríbenos por WhatsApp: {WHATSAPP_ATENCION} (o en unos minutos retomamos tu consulta aquí mismo)."
         )
-        enviar_texto_canal(sesion, mensaje_contingencia)
+        enviar_texto_canal(sesion, mensaje_contingencia, espejo_tg=True, session_key=session_key, direccion_espejo="bot")
         sesion["historial"].append(f"Bot (Contingencia): {mensaje_contingencia}")
-        etiqueta_id = "📱 *WhatsApp:*" if canal == "whatsapp" else "🆔 *ID Messenger:*"
+        etiqueta_id = "📱 WhatsApp:" if canal == "whatsapp" else "🆔 ID Messenger:"
         enviar_alertas(
             f"AVISO CONTINGENCIA IA [{nombre_pagina} - {canal.upper()}]",
-            f"{etiqueta_id} {sender_id}\n💬 *Mensaje cliente:* {mensaje_usuario}\n🔄 Se programó recuperación automática en 3 min."
+            f"{etiqueta_id} {sender_id}\n💬 Mensaje cliente: {mensaje_usuario}\n🔄 Se programó recuperación automática en 3 min.",
+            session_key=session_key
         )
         programar_recuperacion_chat(session_key)
         reiniciar_temporizador_embudo(session_key)
@@ -867,7 +907,70 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
 
     procesar_salida_ia(session_key, sesion, texto_ia)
 
+def buscar_sesion_por_texto(identificador):
+    ident = (identificador or "").strip()
+    if ident in sesiones_chat:
+        return ident, sesiones_chat[ident]
+    for k, s in sesiones_chat.items():
+        if str(s.get("sender_id")) == ident or k.endswith(f"_{ident}"):
+            return k, s
+    return None, None
+
 # --- RUTAS DEL SERVIDOR WEBHOOK ---
+
+@app.route("/telegram-webhook", methods=["POST"])
+def webhook_telegram():
+    data = request.get_json(silent=True) or {}
+    msg = data.get("message") or data.get("edited_message") or {}
+    if not msg:
+        return "OK", 200
+
+    chat_id = str(msg.get("chat", {}).get("id", "")).strip()
+    if TELEGRAM_CHAT_ID and chat_id != TELEGRAM_CHAT_ID:
+        return "OK", 200
+
+    texto_tg = (msg.get("text") or "").strip()
+    if not texto_tg:
+        return "OK", 200
+
+    reply_id = msg.get("reply_to_message", {}).get("message_id")
+    session_key = mapa_tg_mensajes.get(reply_id) if reply_id else None
+
+    # Comando /bot <identificador> o responder "/bot" a un mensaje del espejo para devolver el control al bot
+    if texto_tg.lower().startswith("/bot"):
+        partes = texto_tg.split(maxsplit=1)
+        if len(partes) > 1:
+            session_key, _ = buscar_sesion_por_texto(partes[1])
+        if session_key and session_key in sesiones_chat:
+            sesiones_chat[session_key]["modo_humano"] = False
+            enviar_telegram_raw(f"🤖 Bot reactivado para {session_key}", session_key=session_key)
+        return "OK", 200
+
+    # Comando /responder <identificador> <mensaje>
+    if texto_tg.lower().startswith("/responder"):
+        partes = texto_tg.split(maxsplit=2)
+        if len(partes) == 3:
+            session_key, _ = buscar_sesion_por_texto(partes[1])
+            texto_a_enviar = partes[2].strip()
+            if session_key and session_key in sesiones_chat and texto_a_enviar:
+                sesion_obj = sesiones_chat[session_key]
+                sesion_obj["modo_humano"] = True
+                cancelar_remarketing(session_key)
+                cancelar_recuperacion(session_key)
+                enviar_texto_canal(sesion_obj, texto_a_enviar, espejo_tg=True, session_key=session_key, direccion_espejo="manual")
+                sesion_obj["historial"].append(f"Asesor (Manual): {texto_a_enviar}")
+        return "OK", 200
+
+    # Si cita un mensaje del espejo en Telegram, envía el texto directo al cliente y activa modo humano
+    if session_key and session_key in sesiones_chat:
+        sesion_obj = sesiones_chat[session_key]
+        sesion_obj["modo_humano"] = True
+        cancelar_remarketing(session_key)
+        cancelar_recuperacion(session_key)
+        enviar_texto_canal(sesion_obj, texto_tg, espejo_tg=True, session_key=session_key, direccion_espejo="manual")
+        sesion_obj["historial"].append(f"Asesor (Manual): {texto_tg}")
+
+    return "OK", 200
 
 @app.route("/", methods=["GET"])
 def home():
