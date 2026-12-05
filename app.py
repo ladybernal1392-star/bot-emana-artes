@@ -80,6 +80,8 @@ temporizadores_recuperacion = {}
 mensajes_wa_procesados = set()
 lock_wa_ids = threading.Lock()
 mapa_tg_mensajes = {}  # tg_message_id -> session_key para responder citando en Telegram
+mapa_tg_temas = {}     # message_thread_id -> session_key
+lock_tg_temas = threading.Lock()
 
 # --- CATÁLOGO Y REGLAS DE NEGOCIO (CANDADOS INTEGRADOS) ---
 INSTRUCCIONES_SISTEMA = """
@@ -523,16 +525,54 @@ Y en la última línea agrega:
             "detalle_pedido": historial_texto[-300:]
         }
 
+def obtener_o_crear_tema_tg(session_key, sesion):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return None
+    if sesion.get("topic_id"):
+        return sesion["topic_id"]
+
+    with lock_tg_temas:
+        if sesion.get("topic_id"):
+            return sesion["topic_id"]
+
+        canal_corto = "WA" if sesion["canal"] == "whatsapp" else "MSG"
+        titulo_tema = f"{canal_corto} {sesion['sender_id']}"[:128]
+        url_crear = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/createForumTopic"
+        try:
+            resp = requests.post(url_crear, json={
+                "chat_id": TELEGRAM_CHAT_ID,
+                "name": titulo_tema
+            }, timeout=10)
+            if resp.ok:
+                thread_id = resp.json().get("result", {}).get("message_thread_id")
+                if thread_id:
+                    sesion["topic_id"] = thread_id
+                    mapa_tg_temas[thread_id] = session_key
+                    return thread_id
+            else:
+                print(f"Error creando tema Telegram ({resp.status_code}): {resp.text}")
+        except Exception as e:
+            print(f"Excepción creando tema Telegram: {e}")
+    return None
+
 def enviar_telegram_raw(texto, session_key=None, reply_to_message_id=None):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return None
+
+    thread_id = None
+    if session_key and session_key in sesiones_chat:
+        thread_id = obtener_o_crear_tema_tg(session_key, sesiones_chat[session_key])
+
     url_tg = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
         "text": texto
     }
+    if thread_id:
+        payload["message_thread_id"] = thread_id
     if reply_to_message_id:
         payload["reply_to_message_id"] = reply_to_message_id
+
     try:
         resp = requests.post(url_tg, json=payload, timeout=10)
         if not resp.ok:
@@ -703,7 +743,8 @@ def obtener_o_crear_sesion(sender_id, page_id, canal="messenger"):
             "no_interesado": False,
             "derivado": False,
             "modo_humano": False,
-            "pendiente_recuperacion": False
+            "pendiente_recuperacion": False,
+            "topic_id": None
         }
     else:
         sesiones_chat[session_key]["nombre_pagina"] = nombre_pagina
@@ -925,6 +966,10 @@ def webhook_telegram():
     if not msg:
         return "OK", 200
 
+    # Ignorar mensajes enviados por el propio bot para evitar bucles
+    if msg.get("from", {}).get("is_bot"):
+        return "OK", 200
+
     chat_id = str(msg.get("chat", {}).get("id", "")).strip()
     if TELEGRAM_CHAT_ID and chat_id != TELEGRAM_CHAT_ID:
         return "OK", 200
@@ -933,11 +978,16 @@ def webhook_telegram():
     if not texto_tg:
         return "OK", 200
 
+    thread_id = msg.get("message_thread_id")
     reply_id = msg.get("reply_to_message", {}).get("message_id")
-    session_key = mapa_tg_mensajes.get(reply_id) if reply_id else None
 
-    # Comando /bot <identificador> o responder "/bot" a un mensaje del espejo para devolver el control al bot
-    if texto_tg.lower().startswith("/bot"):
+    session_key = None
+    if thread_id and thread_id in mapa_tg_temas:
+        session_key = mapa_tg_temas[thread_id]
+    elif reply_id and reply_id in mapa_tg_mensajes:
+        session_key = mapa_tg_mensajes[reply_id]
+
+    if texto_tg.lower().startswith("/bot") or texto_tg.lower() == "bot":
         partes = texto_tg.split(maxsplit=1)
         if len(partes) > 1:
             session_key, _ = buscar_sesion_por_texto(partes[1])
@@ -946,7 +996,6 @@ def webhook_telegram():
             enviar_telegram_raw(f"🤖 Bot reactivado para {session_key}", session_key=session_key)
         return "OK", 200
 
-    # Comando /responder <identificador> <mensaje>
     if texto_tg.lower().startswith("/responder"):
         partes = texto_tg.split(maxsplit=2)
         if len(partes) == 3:
@@ -961,7 +1010,6 @@ def webhook_telegram():
                 sesion_obj["historial"].append(f"Asesor (Manual): {texto_a_enviar}")
         return "OK", 200
 
-    # Si cita un mensaje del espejo en Telegram, envía el texto directo al cliente y activa modo humano
     if session_key and session_key in sesiones_chat:
         sesion_obj = sesiones_chat[session_key]
         sesion_obj["modo_humano"] = True
