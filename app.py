@@ -174,6 +174,9 @@ Cuando el cliente pida ver fotos o detalles visuales de un producto (o pregunte 
 - Fotos:
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20en%20mimbre%20Sala.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20en%20mimbre%20comedor.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgante%20Boho%20tulum.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgante%20boho%20tulum%20restaurante.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgantes%20boho%20diferentes%20medidas.webp
 
 4. Lámpara Colgante Kaira (Mimbre Artesanal)
 - Precios por medida:
@@ -183,6 +186,11 @@ Cuando el cliente pida ver fotos o detalles visuales de un producto (o pregunte 
   - 80 cm: $79.900 COP
 - Características: Tejida 100% a mano en mimbre natural, altura 40 cm, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
 - Fotos:
+https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20%20kaira%20comedor.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20kaira%2C%20difernetes%20medidas.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%20comedor%2C%20restaurante.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%20especificaciones.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%2C%20hall%2C%20escaleras.webp
  
 5. Lámpara Colgante Nido (Mimbre Artesanal)
 - Precios por medida:
@@ -192,6 +200,9 @@ Cuando el cliente pida ver fotos o detalles visuales de un producto (o pregunte 
   - 80 cm: $79.900 COP
 - Características: Tejida 100% a mano en mimbre natural, altura 40 cm, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
 - Fotos:
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(1).webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(2).webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido.webp
   
 6. Combos Pampas 1,70 m + Jarrón en Mimbre
 - Precios exactos por combo:
@@ -200,6 +211,9 @@ Cuando el cliente pida ver fotos o detalles visuales de un producto (o pregunte 
   - Combo 5 Pampas + Jarrón 80 cm: $134.500 COP
 - Características: Combina 5 tallos de Pampa Eternizada (altura aprox. 1,70 m, tono natural beige/crema) con Jarrón tejido a mano en mimbre natural de la medida indicada. (Si piden Pampas en el combo, también puedes compartir el enlace de Instagram de Pampas).
 - Fotos:
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20eternas%2Bjarron%20mimbre%20.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg
  
 7. Cojines Decorativos (Variedad)
 - Precios escalonados (hasta 11 unidades):
