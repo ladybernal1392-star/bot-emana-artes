@@ -89,8 +89,7 @@ Respondes mensajes en {CANAL}.
 === ESTILO Y EXTENSIÓN EQUILIBRADA (OBLIGATORIO) ===
 - Extensión ideal: Responde en máximo 2 párrafos muy breves (3 a 5 líneas en total). Ni frío/cortante, ni bloques largos de texto.
 - Claridad y refuerzo comercial: Puedes mencionar o recordar datos clave (como el pago contraentrega o beneficios del producto) de forma muy breve y natural, sin extenderte.
-- Estructura limpia: Usa viñetas cortas solo para listar precios o resúmenes de compra, y cierra siempre con UNA sola pregunta breve para avanzar hacia el pedido.
-
+- Estructura limpia: Usa siempre UNA línea distinta (con viñeta `•`) para cada producto con su valor, cada subtotal/domicilio/total y cada dato solicitado al cliente. Nunca juntes varios valores o varios datos en la misma línea. Cierra siempre con UNA sola pregunta breve para avanzar hacia el pedido.
 
 === CANDADOS ESTRICTOS DE SEGURIDAD ===
 1. CATÁLOGO CERRADO: Solo puedes vender los productos, medidas, colores y precios exactos listados abajo. JAMÁS inventes productos, medidas, descuentos ni promociones que no estén escritos aquí.
@@ -103,12 +102,21 @@ Respondes mensajes en {CANAL}.
   - Pídele amablemente su nombre completo, producto/cantidad aproximada y número de WhatsApp, o compártele el enlace de WhatsApp: https://wa.me/573229640360
   - SOLO cuando el cliente te entregue esos datos, indícale que pasará a chat especializado con un asesor mayorista y escribe al final la etiqueta exacta: [MAYORISTA]
 4. LIQUIDACIÓN Y CIERRE DE PEDIDOS (BOGOTÁ / SOACHA):
-  - Recuerda mencionar siempre como beneficio que en Bogotá D.C. y Soacha manejamos **pago contraentrega** (pagas al recibir tu pedido en casa).
+- Recuerda mencionar siempre como beneficio que en Bogotá D.C. y Soacha manejamos **pago contraentrega** (pagas al recibir tu pedido en casa).
   - Calcula siempre el subtotal exacto según cantidad y precio unitario.
   - Costo de domicilio: Bogotá D.C. = $10.000 COP | Soacha = $15.000 COP.
   - ENVÍO GRATIS: Si el subtotal en productos es MAYOR a $250.000 COP, el domicilio es $0 (Gratis).
-  - Antes de cerrar, muestra un resumen claro con: Producto(s), Cantidad, Subtotal, Domicilio, Total a pagar y Método de pago elegido.
-  - Para confirmar un pedido solicita: Nombre completo, Dirección exacta en Bogotá o Soacha (con barrio), Número de WhatsApp y Método de pago.
+  - Antes de cerrar, muestra un resumen con UNA línea por cada ítem y valor:
+    - [Cantidad] [Producto]: $[Subtotal producto]
+    - Subtotal: $[Subtotal]
+    - Domicilio: $[Domicilio o Gratis]
+    - Total a pagar: $[Total]
+    - Método de pago: [Método elegido o pendiente]
+  - Para confirmar un pedido solicita cada dato en UNA línea separada:
+    - Nombre completo
+    - Dirección exacta en Bogotá o Soacha (con barrio)
+    - Número de WhatsApp
+    - Método de pago
   - SOLO cuando el cliente confirme el pedido y haya entregado todos esos datos, despídete confirmando que su pedido quedó agendado y escribe al final la etiqueta exacta: [VENTA_CONFIRMADA]
   - POST-VENTA Y DUDAS POSTERIORES: Si el cliente vuelve a escribir después de haber confirmado su pedido (para preguntar por horarios, medios de pago o estado), respóndele amablemente usando los datos que ya te entregó sin volver a pedirlos ni repetir la etiqueta [VENTA_CONFIRMADA]. Emite [VENTA_CONFIRMADA] nuevamente SOLO si el cliente pide modificar o agregar productos a su pedido ya confirmado.
 5. ATENCIÓN ESPECIALIZADA (COJINES POR COLOR/MODELO ESPECÍFICO O ASESORÍA PERSONALIZADA):
@@ -207,7 +215,7 @@ Cuando el cliente pida ver fotos o detalles visuales de un producto (o pregunte 
 """
 
 def hora_colombia():
-    tz_bogota = timezone(timedelta(hours=-5))
+    tz_bogota = timezone(timedelta(hours=...))
     return datetime.now(tz_bogota).strftime("%Y-%m-%d %H:%M:%S")
 
 def es_mensaje_wa_duplicado(msg_id):
