@@ -480,8 +480,7 @@ def extraer_resumen_datos(historial_texto, tipo_evento):
 - detalle_pedido (texto con saltos de línea usando \\n, formato lista estricta por cada producto así:
 "• [Cantidad] | [Nombre exacto del artículo] | $[Subtotal del artículo]"
 Y en la última línea agrega:
-"Domicilio: $[valor] \vert{} Total:$[valor] | Pago: [método]" si es pedido confirmado, o los datos relevantes si es mayorista/nacional/especializado)
-
+"Domicilio: $[valor] | Total: $[valor] | Pago: [método]" si es pedido confirmado, o los datos relevantes si es mayorista/nacional/especializado)
     Conversación:
     {historial_texto}
     """
