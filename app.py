@@ -31,10 +31,10 @@ PAGE_TOKEN_1 = os.environ.get("PAGE_TOKEN_EMANA_ARTE", "").strip()
 
 PAGE_ID_2 = os.environ.get("PAGE_ID_EMANA_TREND", "").strip()
 PAGE_NAME_2 = os.environ.get("PAGE_NAME_EMANA_TREND", "Emana Trend").strip()
-PAGE_TOKEN_2 = os.environ.get("PAGE_TOKEN_EMANA_TREND", "").strip()
+PAGE_TOKEN_2 = os.environ.get("PAGE_TOKEN_2", "").strip()
 
 PAGE_ID_3 = os.environ.get("PAGE_ID_EMANA_3", "").strip()
-PAGE_NAME_3 = os.environ.get("PAGE_NAME_EMANA_3", "Emana Artes").strip()
+PAGE_NAME_3 = os.environ.get("PAGE_NAME_3", "Emana Artes").strip()
 PAGE_TOKEN_3 = os.environ.get("PAGE_TOKEN_3", "").strip()
 
 PAGINAS_CONFIG = {}
@@ -87,12 +87,13 @@ lock_tg_temas = threading.Lock()
 # Fotos configuradas para Combo Pampas + Jarrón en Mimbre (raw.githubusercontent.com)
 PRIMERA_TANDA_COMBO_PAMPAS = [
     "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.webp",
-    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20eternas%2Bjarron%20mimbre%20.webp",
+    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20eternas%20%2B%20jarron%20mimbre.webp",
     "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg",
 ]
 
 SEGUNDA_TANDA_COMBO_PAMPAS = [
     "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg",
+    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg",
 ]
 
 # --- CATÁLOGO Y REGLAS DE NEGOCIO (CANDADOS INTEGRADOS) ---
@@ -117,7 +118,7 @@ Respondes mensajes en {CANAL}.
   - Pídele amablemente su nombre completo, producto/cantidad aproximada y número de WhatsApp, o compártele el enlace de WhatsApp: https://wa.me/573229640360
   - SOLO cuando el cliente te entregue esos datos, indícale que pasará a chat especializado con un asesor mayorista y escribe al final la etiqueta exacta: [MAYORISTA]
 4. LIQUIDACIÓN Y CIERRE DE PEDIDOS (BOGOTÁ / SOACHA):
-- Recuerda mencionar siempre como beneficio que en Bogotá D.C. y Soacha manejamos **pago contraentrega** (pagas al recibir tu pedido en casa).
+  - Recuerda mencionar siempre como beneficio que en Bogotá D.C. y Soacha manejamos **pago contraentrega** (pagas al recibir tu pedido en casa).
   - Calcula siempre el subtotal exacto según cantidad y precio unitario.
   - Costo de domicilio: Bogotá D.C. = $10.000 COP | Soacha = $15.000 COP.
   - ENVÍO GRATIS: Si el subtotal en productos es MAYOR a $250.000 COP, el domicilio es $0 (Gratis).
@@ -133,18 +134,19 @@ Respondes mensajes en {CANAL}.
     - 📱 Número de WhatsApp
     - 💳 Método de pago
   - SOLO cuando el cliente confirme el pedido y haya entregado todos esos datos, despídete confirmando que su pedido quedó agendado y escribe al final la etiqueta exacta: [VENTA_CONFIRMADA]
-  - POST-VENTA Y DUDAS POSTERIORES: Si el cliente vuelve a escribir después de haber confirmado su pedido (para preguntar por horarios, medios de pago o estado), respóndele amablemente usando los datos que ya te entregó sin volver a pedirlos ni repetir la etiqueta [VENTA_CONFIRMADA]. Emite [VENTA_CONFIRMADA] nuevamente SOLO si el cliente pide modificar o agregar productos a su pedido ya confirmado.5. ATENCIÓN ESPECIALIZADA (COJINES POR COLOR/MODELO ESPECÍFICO O ASESORÍA PERSONALIZADA):
+  - POST-VENTA Y DUDAS POSTERIORES: Si el cliente vuelve a escribir después de haber confirmado su pedido (para preguntar por horarios, medios de pago o estado), respóndele amablemente usando los datos que ya te entregó sin volver a pedirlos ni repetir la etiqueta [VENTA_CONFIRMADA]. Emite [VENTA_CONFIRMADA] nuevamente SOLO si el cliente pide modificar o agregar productos a su pedido ya confirmado.
+5. ATENCIÓN ESPECIALIZADA (COJINES POR COLOR/MODELO ESPECÍFICO O ASESORÍA PERSONALIZADA):
   - Si el cliente pide un color, textura o diseño específico de los cojines decorativos (para verificar disponibilidad puntual en bodega), o solicita atención personalizada/especializada:
   - Infórmale con amabilidad que pasará a chat especializado para verificar disponibilidad exacta y enviarle opciones disponibles.
   - Compártele nuestro WhatsApp directo de atención personalizada: https://wa.me/573229640360 e indícale que también puede dejarnos su nombre y WhatsApp por aquí para escribirle de inmediato.
   - Escribe al final de esa respuesta la etiqueta exacta: [ATENCION_ESPECIALIZADA]
 6. DETECCIÓN DE RECHAZO O DESINTERÉS:
-- Si el cliente indica explícitamente que no está interesado, que le parece muy caro, que no lo quiere o que desiste de la compra, despídete de forma muy cordial dejando las puertas abiertas (y nuestro WhatsApp https://wa.me/573229640360 por si más adelante se anima) y escribe al final la etiqueta exacta: [NO_INTERESADO]
+  - Si el cliente indica explícitamente que no está interesado, que le parece muy caro, que no lo quiere o que desiste de la compra, despídete de forma muy cordial dejando las puertas abiertas (y nuestro WhatsApp https://wa.me/573229640360 por si más adelante se anima) y escribe al final la etiqueta exacta: [NO_INTERESADO]
 
 === ENVÍO DE FOTOS Y VIDEOS ===
-Cuando el cliente pida ver fotos o detalles visuales de un producto (o pregunte si sigue disponible), incluye en tu respuesta las etiquetas correspondientes usando únicamente estas URLs exactas:
-- Para enviar una foto usa: [FOTO: url_exacta]
-(Envía máximo 2 fotos por mensaje para no saturar el chat. Si piden video, compárteles directamente el enlace de Instagram en el texto, NUNCA uses la etiqueta [VIDEO:]).
+- NUNCA escribas enlaces de fotos (.jpg, .jpeg, .png, .webp) como texto ni como URL suelta en tu respuesta.
+- Para enviar una foto usa ÚNICAMENTE la etiqueta exacta: [FOTO: url_exacta] (máximo 2 fotos por mensaje).
+- Si piden video, comparte directamente el enlace de Instagram en el texto, NUNCA uses la etiqueta [VIDEO:].
 
 === REGLAS DE ENTREGA Y PAGOS ===
 - Pago contraentrega: En Bogotá D.C. y Soacha realizamos pagos 100% contraentrega (pagas al momento de recibir el producto).
@@ -178,7 +180,7 @@ Cuando el cliente pida ver fotos o detalles visuales de un producto (o pregunte 
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarron%20Mimbre%202.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas.jpeg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Medidas%20Jarrones.jpeg
-  
+
 3. Lámpara Colgante Boho Tulum (Mimbre Artesanal)
 - Precios por medida:
   - 40 cm: $48.900 COP
@@ -201,12 +203,12 @@ Cuando el cliente pida ver fotos o detalles visuales de un producto (o pregunte 
   - 80 cm: $79.900 COP
 - Características: Tejida 100% a mano en mimbre natural, altura 40 cm, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
 - Fotos:
-https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20%20kaira%20comedor.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20%20kaira%20comedor.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20kaira%2C%20difernetes%20medidas.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%20comedor%2C%20restaurante.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%20especificaciones.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%2C%20hall%2C%20escaleras.webp
- 
+
 5. Lámpara Colgante Nido (Mimbre Artesanal)
 - Precios por medida:
   - 40 cm: $48.900 COP
@@ -218,7 +220,7 @@ https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampa
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(1).webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(2).webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido.webp
-  
+
 6. Combos Pampas 1,70 m + Jarrón en Mimbre
 - Precios exactos por combo:
   - Combo 5 Pampas + Jarrón 50 cm: $113.500 COP
@@ -227,11 +229,11 @@ https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampa
 - Características: Combina 5 tallos de Pampa Eternizada (altura aprox. 1,70 m, tono natural beige/crema) con Jarrón tejido a mano en mimbre natural de la medida indicada. (Si piden Pampas en el combo, también puedes compartir el enlace de Instagram de Pampas).
 - Fotos:
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20eternas%2Bjarron%20mimbre%20.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20eternas%20%2B%20jarron%20mimbre.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg
-  "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg"
- 
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg
+
 7. Cojines Decorativos (Variedad)
 - Precios escalonados (hasta 11 unidades):
   - De 1 a 2 unidades: $27.000 COP cada uno.
@@ -244,6 +246,7 @@ https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampa
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Cojines%20Variedad-2.jpeg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Cojines%20Variedad-3.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Cojines%20Variedad.jpeg
+
 === PREGUNTAS FRECUENTES ===
 - Tienda física / Ubicación: Somos tienda virtual con bodega en Bogotá; realizamos únicamente despachos a domicilio con pago contraentrega en Bogotá y Soacha (no tenemos punto físico).
 - Cambios o devoluciones: Se aceptan dentro de los 5 días calendario siguientes a la entrega únicamente por defectos de fábrica, sin uso y en su empaque original.
@@ -410,6 +413,8 @@ def cancelar_segunda_tanda_fotos(session_key):
     timer = temporizadores_segunda_tanda_fotos.pop(session_key, None)
     if timer:
         timer.cancel()
+    if session_key in sesiones_chat:
+        sesiones_chat[session_key]["pendiente_segunda_tanda_combo"] = False
 
 def es_interaccion_combo_pampas_jarron(mensaje_usuario):
     texto_norm = (mensaje_usuario or "").lower()
@@ -710,27 +715,33 @@ def enviar_texto_canal(sesion, texto, espejo_tg=False, session_key=None, direcci
         espejo_telegram(session_key, sesion, direccion_espejo, texto)
 
 def enviar_foto_canal(sesion, url_foto):
+    url_limpia = (url_foto or "").strip().strip('"').strip("'")
+    if not url_limpia:
+        return
     if sesion["canal"] == "whatsapp":
         enviar_a_whatsapp(
             sesion["sender_id"],
-            {"type": "image", "image": {"link": url_foto.strip()}},
+            {"type": "image", "image": {"link": url_limpia}},
             sesion["page_id"]
         )
     else:
         enviar_a_messenger(sesion["sender_id"], {
-            "attachment": {"type": "image", "payload": {"url": url_foto.strip(), "is_reusable": True}}
+            "attachment": {"type": "image", "payload": {"url": url_limpia, "is_reusable": True}}
         }, sesion["page_token"])
 
 def enviar_video_canal(sesion, url_video):
+    url_limpia = (url_video or "").strip().strip('"').strip("'")
+    if not url_limpia:
+        return
     if sesion["canal"] == "whatsapp":
         enviar_a_whatsapp(
             sesion["sender_id"],
-            {"type": "video", "video": {"link": url_video.strip()}},
+            {"type": "video", "video": {"link": url_limpia}},
             sesion["page_id"]
         )
     else:
         enviar_a_messenger(sesion["sender_id"], {
-            "attachment": {"type": "video", "payload": {"url": url_video.strip(), "is_reusable": True}}
+            "attachment": {"type": "video", "payload": {"url": url_limpia, "is_reusable": True}}
         }, sesion["page_token"])
 
 def configurar_menu_messenger():
@@ -861,9 +872,28 @@ def procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=False):
         texto_ia = texto_ia.replace("[NO_INTERESADO]", "")
 
     fotos = re.findall(r"\[FOTO:\s*(https?://[^\]]+)\]", texto_ia)
-    videos = re.findall(r"\[VIDEO:\s*(https?://[^\]]+)\]", texto_ia)
+    texto_sin_etiquetas = re.sub(r"\[FOTO:\s*https?://[^\]]+\]", "", texto_ia)
 
-    texto_limpio = re.sub(r"\[FOTO:\s*https?://[^\]]+\]", "", texto_ia)
+    urls_imagen_sueltas = re.findall(
+        r"(https?://\S+\.(?:jpg|jpeg|png|webp))",
+        texto_sin_etiquetas,
+        flags=re.IGNORECASE
+    )
+    for u in urls_imagen_sueltas:
+        u_limpia = u.rstrip(").,;\"'")
+        if u_limpia not in fotos:
+            fotos.append(u_limpia)
+
+    texto_limpio = re.sub(
+        r"(?:^|\n)\s*(?:-\s*)?(?:Pampas Eternizadas|Jarrones en Mimbre|Foto)?:?\s*https?://\S+\.(?:jpg|jpeg|png|webp)[^\s\n]*",
+        "",
+        texto_sin_etiquetas,
+        flags=re.IGNORECASE
+    )
+    texto_limpio = re.sub(r"https?://\S+\.(?:jpg|jpeg|png|webp)", "", texto_limpio, flags=re.IGNORECASE)
+    texto_limpio = re.sub(r"\n{3,}", "\n\n", texto_limpio).strip()
+
+    videos = re.findall(r"\[VIDEO:\s*(https?://[^\]]+)\]", texto_limpio)
     texto_limpio = re.sub(r"\[VIDEO:\s*https?://[^\]]+\]", "", texto_limpio).strip()
 
     if texto_limpio:
@@ -1214,6 +1244,13 @@ def recibir_mensajes():
                         texto_wa = (reply.get("title") or reply.get("id") or "").strip()
                     elif tipo_msg == "button":
                         texto_wa = (msg.get("button", {}).get("text") or "").strip()
+
+                    ref_wa = msg.get("referral") or {}
+                    if ref_wa:
+                        titulo_ref = (ref_wa.get("headline") or ref_wa.get("source_url") or ref_wa.get("source_id") or "").strip()
+                        if titulo_ref:
+                            extra_ref = f" [Viene de anuncio/publicación: {titulo_ref}]"
+                            texto_wa = (texto_wa + extra_ref).strip() if texto_wa else f"Hola, me interesa esta publicación: {titulo_ref}"
 
                     if texto_wa:
                         threading.Thread(
