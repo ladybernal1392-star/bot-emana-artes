@@ -35,7 +35,7 @@ PAGE_TOKEN_2 = os.environ.get("PAGE_TOKEN_EMANA_TREND", "").strip()
 
 PAGE_ID_3 = os.environ.get("PAGE_ID_EMANA_3", "").strip()
 PAGE_NAME_3 = os.environ.get("PAGE_NAME_EMANA_3", "Emana Artes").strip()
-PAGE_TOKEN_3 = os.environ.get("PAGE_TOKEN_EMANA_3", "").strip()
+PAGE_TOKEN_3 = os.environ.get("PAGE_TOKEN_3", "").strip()
 
 PAGINAS_CONFIG = {}
 for pid, pname, ptoken in (
@@ -77,11 +77,23 @@ clientes_contados_hoy = set()
 temporizadores_embudo = {}
 temporizadores_remarketing = {}
 temporizadores_recuperacion = {}
+temporizadores_segunda_tanda_fotos = {}
 mensajes_wa_procesados = set()
 lock_wa_ids = threading.Lock()
 mapa_tg_mensajes = {}  # tg_message_id -> session_key para responder citando en Telegram
 mapa_tg_temas = {}     # message_thread_id -> session_key
 lock_tg_temas = threading.Lock()
+
+# Fotos configuradas para Combo Pampas + Jarrón en Mimbre (raw.githubusercontent.com)
+PRIMERA_TANDA_COMBO_PAMPAS = [
+    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.webp",
+    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20eternas%2Bjarron%20mimbre%20.webp",
+    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg",
+]
+
+SEGUNDA_TANDA_COMBO_PAMPAS = [
+    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg",
+]
 
 # --- CATÁLOGO Y REGLAS DE NEGOCIO (CANDADOS INTEGRADOS) ---
 INSTRUCCIONES_SISTEMA = """
@@ -217,6 +229,8 @@ https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampa
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20eternas%2Bjarron%20mimbre%20.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg
+  "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg"
  
 7. Cojines Decorativos (Variedad)
 - Precios escalonados (hasta 11 unidades):
@@ -391,6 +405,43 @@ def cancelar_remarketing(session_key):
     if timers:
         for t in timers.values():
             t.cancel()
+
+def cancelar_segunda_tanda_fotos(session_key):
+    timer = temporizadores_segunda_tanda_fotos.pop(session_key, None)
+    if timer:
+        timer.cancel()
+
+def es_interaccion_combo_pampas_jarron(mensaje_usuario):
+    texto_norm = (mensaje_usuario or "").lower()
+    if "combo-pampas-170m-jarron-en-mimbre" in texto_norm:
+        return True
+    tiene_pampas = "pampa" in texto_norm
+    tiene_jarron_o_mimbre = ("jarron" in texto_norm or "jarrón" in texto_norm or "mimbre" in texto_norm)
+    return tiene_pampas and tiene_jarron_o_mimbre
+
+def enviar_segunda_tanda_combo_pampas(session_key):
+    temporizadores_segunda_tanda_fotos.pop(session_key, None)
+    sesion = sesiones_chat.get(session_key)
+    if not sesion or not sesion.get("pendiente_segunda_tanda_combo"):
+        return
+    sesion["pendiente_segunda_tanda_combo"] = False
+
+    if sesion.get("venta_registrada") or sesion.get("no_interesado") or sesion.get("derivado") or sesion.get("modo_humano"):
+        return
+
+    for url_foto in SEGUNDA_TANDA_COMBO_PAMPAS:
+        enviar_foto_canal(sesion, url_foto)
+
+def programar_segunda_tanda_combo_pampas(session_key):
+    cancelar_segunda_tanda_fotos(session_key)
+    if not SEGUNDA_TANDA_COMBO_PAMPAS:
+        return
+    if session_key in sesiones_chat:
+        sesiones_chat[session_key]["pendiente_segunda_tanda_combo"] = True
+    timer = threading.Timer(60.0, enviar_segunda_tanda_combo_pampas, args=[session_key])
+    timer.daemon = True
+    timer.start()
+    temporizadores_segunda_tanda_fotos[session_key] = timer
 
 def enviar_mensaje_remarketing(session_key, toque):
     sesion = sesiones_chat.get(session_key)
@@ -744,6 +795,7 @@ def obtener_o_crear_sesion(sender_id, page_id, canal="messenger"):
             "derivado": False,
             "modo_humano": False,
             "pendiente_recuperacion": False,
+            "pendiente_segunda_tanda_combo": False,
             "topic_id": None
         }
     else:
@@ -755,6 +807,7 @@ def activar_atencion_especializada(sender_id, page_id, motivo="Botón Venta Espe
     session_key, sesion = obtener_o_crear_sesion(sender_id, page_id, canal=canal)
     cancelar_remarketing(session_key)
     cancelar_recuperacion(session_key)
+    cancelar_segunda_tanda_fotos(session_key)
     if session_key in temporizadores_embudo:
         temporizadores_embudo[session_key].cancel()
 
@@ -783,7 +836,7 @@ def activar_atencion_especializada(sender_id, page_id, motivo="Botón Venta Espe
         sender_id if canal == "whatsapp" else "Por confirmar", "Bogotá/Soacha", motivo, etiqueta_origen
     ])
 
-def procesar_salida_ia(session_key, sesion, texto_ia):
+def procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=False):
     sender_id = sesion["sender_id"]
     canal = sesion["canal"]
     nombre_pagina = sesion["nombre_pagina"]
@@ -817,8 +870,9 @@ def procesar_salida_ia(session_key, sesion, texto_ia):
         enviar_texto_canal(sesion, texto_limpio, espejo_tg=True, session_key=session_key, direccion_espejo="bot")
         actualizar_metrica_diaria(session_key)
 
-    for url_foto in fotos:
-        enviar_foto_canal(sesion, url_foto)
+    if not omitir_fotos_ia:
+        for url_foto in fotos:
+            enviar_foto_canal(sesion, url_foto)
 
     for url_video in videos:
         enviar_video_canal(sesion, url_video)
@@ -827,12 +881,14 @@ def procesar_salida_ia(session_key, sesion, texto_ia):
         sesion["no_interesado"] = True
         cancelar_remarketing(session_key)
         cancelar_recuperacion(session_key)
+        cancelar_segunda_tanda_fotos(session_key)
         reiniciar_temporizador_embudo(session_key)
         return
 
     if evento_detectado:
         cancelar_remarketing(session_key)
         cancelar_recuperacion(session_key)
+        cancelar_segunda_tanda_fotos(session_key)
         if session_key in temporizadores_embudo:
             temporizadores_embudo[session_key].cancel()
 
@@ -895,12 +951,20 @@ def procesar_salida_ia(session_key, sesion, texto_ia):
 def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="messenger"):
     session_key, sesion = obtener_o_crear_sesion(sender_id, page_id, canal=canal)
     cancelar_recuperacion(session_key)
+    cancelar_segunda_tanda_fotos(session_key)
 
     sesion["historial"].append(f"Cliente: {mensaje_usuario}")
+    es_primera_interaccion = len([m for m in sesion["historial"] if m.startswith("Cliente:")]) == 1
     espejo_telegram(session_key, sesion, "entrada", mensaje_usuario)
 
     if sesion.get("modo_humano"):
         return
+
+    enviar_tanda_combo_inicial = es_primera_interaccion and es_interaccion_combo_pampas_jarron(mensaje_usuario)
+    if enviar_tanda_combo_inicial:
+        for url_foto in PRIMERA_TANDA_COMBO_PAMPAS:
+            enviar_foto_canal(sesion, url_foto)
+        programar_segunda_tanda_combo_pampas(session_key)
 
     nombre_pagina = sesion["nombre_pagina"]
     canal_txt = "WhatsApp" if canal == "whatsapp" else "Facebook Messenger"
@@ -946,7 +1010,7 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
         reiniciar_temporizador_embudo(session_key)
         return
 
-    procesar_salida_ia(session_key, sesion, texto_ia)
+    procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=enviar_tanda_combo_inicial)
 
 def buscar_sesion_por_texto(identificador):
     ident = (identificador or "").strip()
@@ -1006,6 +1070,7 @@ def webhook_telegram():
                 sesion_obj["modo_humano"] = True
                 cancelar_remarketing(session_key)
                 cancelar_recuperacion(session_key)
+                cancelar_segunda_tanda_fotos(session_key)
                 enviar_texto_canal(sesion_obj, texto_a_enviar, espejo_tg=True, session_key=session_key, direccion_espejo="manual")
                 sesion_obj["historial"].append(f"Asesor (Manual): {texto_a_enviar}")
         return "OK", 200
@@ -1015,6 +1080,7 @@ def webhook_telegram():
         sesion_obj["modo_humano"] = True
         cancelar_remarketing(session_key)
         cancelar_recuperacion(session_key)
+        cancelar_segunda_tanda_fotos(session_key)
         enviar_texto_canal(sesion_obj, texto_tg, espejo_tg=True, session_key=session_key, direccion_espejo="manual")
         sesion_obj["historial"].append(f"Asesor (Manual): {texto_tg}")
 
