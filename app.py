@@ -270,7 +270,7 @@ def es_mensaje_wa_duplicado(msg_id):
         return False
 
 def llamar_gemini_con_respaldo(contents, system_instruction=None, temperature=0.1):
-    """Intenta 1 vez en MODELO_PRIMARIO y si hay saturación/cuota intenta 1 vez en MODELO_RESPALDO."""
+    """Intenta con reintento corto ante 503/UNAVAILABLE en MODELO_PRIMARIO y luego en MODELO_RESPALDO."""
     config = types.GenerateContentConfig(temperature=temperature)
     if system_instruction:
         config = types.GenerateContentConfig(
@@ -278,23 +278,33 @@ def llamar_gemini_con_respaldo(contents, system_instruction=None, temperature=0.
             temperature=temperature
         )
 
-    try:
-        resp = client.models.generate_content(
-            model=MODELO_PRIMARIO,
-            contents=contents,
-            config=config
-        )
-        return resp.text
-    except Exception as e:
-        err_str = str(e)
-        if any(cod in err_str for cod in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
-            print(f"Saturación en {MODELO_PRIMARIO} ({err_str[:80]}). Usando respaldo {MODELO_RESPALDO}...")
+    def _invocar_con_reintento(modelo):
+        try:
             resp = client.models.generate_content(
-                model=MODELO_RESPALDO,
+                model=modelo,
                 contents=contents,
                 config=config
             )
             return resp.text
+        except Exception as e:
+            err_str = str(e)
+            if "503" in err_str or "UNAVAILABLE" in err_str:
+                time.sleep(1.5)
+                resp = client.models.generate_content(
+                    model=modelo,
+                    contents=contents,
+                    config=config
+                )
+                return resp.text
+            raise
+
+    try:
+        return _invocar_con_reintento(MODELO_PRIMARIO)
+    except Exception as e:
+        err_str = str(e)
+        if any(cod in err_str for cod in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
+            print(f"Saturación en {MODELO_PRIMARIO} ({err_str[:80]}). Usando respaldo {MODELO_RESPALDO}...")
+            return _invocar_con_reintento(MODELO_RESPALDO)
         raise
 
 def conectar_google_sheets():
