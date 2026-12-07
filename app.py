@@ -69,7 +69,7 @@ client = genai.Client(api_key=GEMINI_API_KEY)
 
 # Modelos IA (Primario y Respaldo por turno ante saturación 503/429)
 MODELO_PRIMARIO = "gemini-3.1-flash-lite"
-MODELO_RESPALDO = "gemini-2.5-flash"
+MODELO_RESPALDO = "gemini-3.5-flash-lite"
 
 # Memoria de sesiones, deduplicación WA y temporizadores
 sesiones_chat = {}
