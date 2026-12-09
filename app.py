@@ -84,9 +84,9 @@ mapa_tg_mensajes = {}  # tg_message_id -> session_key para responder citando en 
 mapa_tg_temas = {}     # message_thread_id -> session_key
 lock_tg_temas = threading.Lock()
 
-# Fotos iniciales para Combo Pampas + Jarrón en Mimbre (2 fotos de alto impacto: combo real + comparativa de medidas)
+# 2 fotos automáticas de alto impacto en .jpg/.jpeg (sin caracteres '+' ni .webp)
 PRIMERA_TANDA_COMBO_PAMPAS = [
-    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20eternas%20%2B%20jarron%20mimbre.webp",
+    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg",
     "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas.jpeg",
 ]
 
@@ -95,7 +95,7 @@ SEGUNDA_TANDA_COMBO_PAMPAS = []
 
 FOTO_REMARKETING_MEDIDAS = "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Medidas%20Jarrones.jpeg"
 
-# --- CATÁLOGO Y REGLAS DE NEGOCIO (PLAN DE CONVERSIÓN 4 TURNOS + CANDADOS) ---
+# --- CATÁLOGO Y REGLAS DE NEGOCIO (PLAN DE CONVERSIÓN 4 TURNOS + CANDADOS ANTI-ALUCINACIÓN) ---
 INSTRUCCIONES_SISTEMA = """
 
 Eres un asesor comercial amable, cercano y persuasivo de {NOMBRE_TIENDA}, una tienda de decoración en Bogotá, Colombia.
@@ -130,8 +130,8 @@ Respondes mensajes en {CANAL}.
     • Si dudó por el Combo 60 cm ($119.500): sugiere el Combo con Jarrón de 50 cm ($113.500) o llevar solo el ramo de 5 Pampas Eternizadas de 1,70 m por $69.500 COP (+ domicilio) por si ya tiene florero en casa.
   - Cierra preguntando con suavidad si alguna de esas opciones se ajusta mejor a su presupuesto.
 
-=== CANDADOS ESTRICTOS DE SEGURIDAD ===
-1. CATÁLOGO CERRADO: Solo puedes vender los productos, medidas, colores y precios exactos listados abajo. JAMÁS inventes productos, medidas, descuentos ni promociones que no estén escritos aquí.
+=== CANDADOS ESTRICTOS DE SEGURIDAD Y CERO ALUCINACIONES ===
+1. CATÁLOGO CERRADO Y CERO INVENTOS: Solo puedes vender y cotizar los productos, medidas, colores, materiales, precios y condiciones EXACTAS escritas en este documento. JAMÁS inventes productos (ej. espejos, mesas, muebles), medidas, colores, descuentos, promociones, horarios exactos de llegada, garantías adicionales ni enlaces que no aparezcan aquí. Si el cliente pregunta por algo que no manejamos o que no está especificado, dilo con honestidad y amabilidad sin inventar datos.
 2. COBERTURA GEOGRÁFICA (BOGOTÁ Y SOACHA): Solo gestionas entregas directas en Bogotá D.C. y Soacha. Si el cliente pide envío a cualquier otra ciudad o municipio fuera de Bogotá/Soacha:
   - NO inventes tarifas ni tiempos de envío nacional.
   - Pídele amablemente su ciudad/municipio y su número de WhatsApp para que el encargado de ventas nacionales le cotice el despacho, o compártele nuestro WhatsApp de atención personalizada: https://wa.me/573229640360
@@ -168,7 +168,7 @@ Respondes mensajes en {CANAL}.
 
 === ENVÍO DE FOTOS Y VIDEOS ===
 - NUNCA escribas enlaces de fotos (.jpg, .jpeg, .png, .webp) como texto ni como URL suelta en tu respuesta.
-- Para enviar una foto usa ÚNICAMENTE la etiqueta exacta: [FOTO: url_exacta] (máximo 2 fotos por mensaje).
+- Para enviar una foto usa ÚNICAMENTE la etiqueta exacta: [FOTO: url_exacta] (máximo 2 fotos por mensaje) y SOLO con URLs que aparezcan en este catálogo.
 - NUNCA envíes enlaces de Instagram por defecto para no sacar al cliente del chat. Comparte el enlace de Instagram ÚNICAMENTE si el cliente pide explícitamente ver un video (NUNCA uses la etiqueta [VIDEO:]).
 
 === REGLAS DE ENTREGA Y PAGOS ===
@@ -251,11 +251,9 @@ Respondes mensajes en {CANAL}.
   - Combo 5 Pampas + Jarrón 80 cm: $134.500 COP
 - Características: Combina 5 tallos de Pampa Eternizada (altura aprox. 1,70 m, tono natural beige/crema) con Jarrón tejido a mano en mimbre natural de la medida indicada.
 - Fotos:
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20eternas%20%2B%20jarron%20mimbre.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas.jpeg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Medidas%20Jarrones.jpeg
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg
 
@@ -355,7 +353,7 @@ def llamar_gemini_con_respaldo(contents, system_instruction=None, temperature=0.
     except Exception as e:
         err_str = str(e)
         if any(cod in err_str for cod in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
-            print(f"Saturación en {MODELO_PRIMARIO} ({err_str[:80]}). Usando respaldo {MODELO_RESPALDO}...")
+            print(f"Saturación en {MODELO_PRIMARIO} ({err_str[:80]}). Usando respaldo {MODELO_RESPALDO}...", flush=True)
             return _invocar_con_reintento(MODELO_RESPALDO)
         raise
 
@@ -378,7 +376,7 @@ def registrar_en_sheets(pestana, fila):
             ]
             libro.worksheet(pestana).append_row(fila_limpia)
     except Exception as e:
-        print(f"Error guardando en Google Sheets ({pestana}): {e}")
+        print(f"Error guardando en Google Sheets ({pestana}): {e}", flush=True)
 
 def actualizar_metrica_diaria(sender_id):
     try:
@@ -405,7 +403,7 @@ def actualizar_metrica_diaria(sender_id):
         else:
             sheet.append_row([fecha_hoy, 1, 1])
     except Exception as e:
-        print(f"Error actualizando métrica diaria: {e}")
+        print(f"Error actualizando métrica diaria: {e}", flush=True)
 
 def clasificar_y_guardar_embudo(session_key, evento_forzado=None):
     """Clasifica la conversación en una de las 5 categorías de estadística en Google Sheets."""
@@ -454,7 +452,7 @@ def clasificar_y_guardar_embudo(session_key, evento_forzado=None):
             etiqueta_origen
         ])
     except Exception as e:
-        print(f"Error clasificando embudo: {e}")
+        print(f"Error clasificando embudo: {e}", flush=True)
 
 def reiniciar_temporizador_embudo(session_key):
     if session_key in temporizadores_embudo:
@@ -477,16 +475,22 @@ def cancelar_segunda_tanda_fotos(session_key):
     if session_key in sesiones_chat:
         sesiones_chat[session_key]["pendiente_segunda_tanda_combo"] = False
 
-def es_interaccion_combo_pampas_jarron(mensaje_usuario):
+def es_interaccion_combo_pampas_jarron(mensaje_usuario, es_primera_interaccion=False):
     texto_norm = (mensaje_usuario or "").lower()
-    if "combo-pampas-170m-jarron-en-mimbre" in texto_norm:
+    # Si consulta explícitamente por otros artículos distintos al combo, no enviar fotos del combo
+    if any(p in texto_norm for p in ("lampara", "lámpara", "cojin", "cojín", "tulum", "kaira", "nido", "espejo")):
+        return False
+    if any(k in texto_norm for k in (
+        "combo-pampas-170m-jarron-en-mimbre",
+        "pampa", "jarron", "jarrón", "mimbre", "combo", "119.500", "119500", "[viene de anuncio"
+    )):
         return True
-    tiene_pampas = "pampa" in texto_norm
-    tiene_jarron_o_mimbre = ("jarron" in texto_norm or "jarrón" in texto_norm or "mimbre" in texto_norm)
-    tiene_combo_y_ref = "combo" in texto_norm and (
-        tiene_pampas or tiene_jarron_o_mimbre or "60" in texto_norm or "119.500" in texto_norm or "119500" in texto_norm
-    )
-    return (tiene_pampas and tiene_jarron_o_mimbre) or tiene_combo_y_ref
+    # En el primer mensaje, si solo saluda o pide info/precio, dispara las 2 fotos del combo estrella
+    if es_primera_interaccion and any(s in texto_norm for s in (
+        "hola", "buenas", "buenos", "info", "precio", "disponible", "interesa", "valor", "cuanto", "cuánto", "detalles"
+    )):
+        return True
+    return False
 
 def enviar_segunda_tanda_combo_pampas(session_key):
     temporizadores_segunda_tanda_fotos.pop(session_key, None)
@@ -604,7 +608,7 @@ def ejecutar_recuperacion_chat(session_key, intento=1):
         sesion["historial"].append(f"Bot: {texto_ia}")
         procesar_salida_ia(session_key, sesion, texto_ia)
     except Exception as e:
-        print(f"Recuperación intento {intento} aún con saturación para {session_key}: {e}")
+        print(f"Recuperación intento {intento} aún con saturación para {session_key}: {e}", flush=True)
         if intento == 1:
             t2 = threading.Timer(180.0, ejecutar_recuperacion_chat, args=[session_key, 2])
             t2.daemon = True
@@ -674,9 +678,9 @@ def obtener_o_crear_tema_tg(session_key, sesion):
                     mapa_tg_temas[thread_id] = session_key
                     return thread_id
             else:
-                print(f"Error creando tema Telegram ({resp.status_code}): {resp.text}")
+                print(f"Error creando tema Telegram ({resp.status_code}): {resp.text}", flush=True)
         except Exception as e:
-            print(f"Excepción creando tema Telegram: {e}")
+            print(f"Excepción creando tema Telegram: {e}", flush=True)
     return None
 
 def enviar_telegram_raw(texto, session_key=None, reply_to_message_id=None):
@@ -700,7 +704,7 @@ def enviar_telegram_raw(texto, session_key=None, reply_to_message_id=None):
     try:
         resp = requests.post(url_tg, json=payload, timeout=10)
         if not resp.ok:
-            print(f"Error Telegram API ({resp.status_code}): {resp.text}")
+            print(f"Error Telegram API ({resp.status_code}): {resp.text}", flush=True)
             return None
         data_resp = resp.json()
         msg_id_tg = data_resp.get("result", {}).get("message_id")
@@ -712,7 +716,7 @@ def enviar_telegram_raw(texto, session_key=None, reply_to_message_id=None):
                     mapa_tg_mensajes.pop(k, None)
         return msg_id_tg
     except Exception as e:
-        print(f"Excepción Telegram: {e}")
+        print(f"Excepción Telegram: {e}", flush=True)
         return None
 
 def enviar_alertas(titulo, mensaje_alerta, session_key=None):
@@ -727,7 +731,7 @@ def enviar_alertas(titulo, mensaje_alerta, session_key=None):
             url_wa = f"https://api.callmebot.com/whatsapp.php?phone={CALLMEBOT_PHONE}&text={texto_cod}&apikey={CALLMEBOT_APIKEY}"
             requests.get(url_wa, timeout=10)
         except Exception as e:
-            print(f"Error CallMeBot: {e}")
+            print(f"Error CallMeBot: {e}", flush=True)
 
 def espejo_telegram(session_key, sesion, direccion, texto):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID or not texto:
@@ -747,14 +751,14 @@ def enviar_a_messenger(recipient_id, payload_message, page_token=None):
     try:
         resp = requests.post(url, json=data, headers=headers, timeout=15)
         if resp.status_code != 200:
-            print(f"Error Messenger API: {resp.text}")
+            print(f"Error Messenger API ({resp.status_code}): {resp.text}", flush=True)
     except Exception as e:
-        print(f"Excepción Messenger API: {e}")
+        print(f"Excepción Messenger API: {e}", flush=True)
 
 def enviar_a_whatsapp(recipient_phone, payload_wa, phone_id=None):
     pid = phone_id or WHATSAPP_PHONE_ID
     if not WHATSAPP_TOKEN or not pid:
-        print("Error WhatsApp API: Faltan WHATSAPP_TOKEN o WHATSAPP_PHONE_ID en Render.")
+        print("Error WhatsApp API: Faltan WHATSAPP_TOKEN o WHATSAPP_PHONE_ID en Render.", flush=True)
         return
     url = f"https://graph.facebook.com/v21.0/{pid}/messages"
     headers = {
@@ -765,9 +769,11 @@ def enviar_a_whatsapp(recipient_phone, payload_wa, phone_id=None):
     try:
         resp = requests.post(url, json=data, headers=headers, timeout=15)
         if resp.status_code != 200:
-            print(f"Error WhatsApp API ({resp.status_code}): {resp.text}")
+            print(f"Error WhatsApp API ({resp.status_code}): {resp.text}", flush=True)
+        elif payload_wa.get("type") == "image":
+            print(f"✅ Foto enviada por WhatsApp a {recipient_phone}: {payload_wa.get('image', {}).get('link')}", flush=True)
     except Exception as e:
-        print(f"Excepción WhatsApp API: {e}")
+        print(f"Excepción WhatsApp API: {e}", flush=True)
 
 def enviar_texto_canal(sesion, texto, espejo_tg=False, session_key=None, direccion_espejo="bot"):
     if sesion["canal"] == "whatsapp":
@@ -848,7 +854,7 @@ def configurar_menu_messenger():
             url = f"https://graph.facebook.com/v21.0/me/messenger_profile?access_token={token}"
             requests.post(url, json=payload, timeout=10)
         except Exception as e:
-            print(f"Error configurando menú Messenger: {e}")
+            print(f"Error configurando menú Messenger: {e}", flush=True)
 
 def obtener_o_crear_sesion(sender_id, page_id, canal="messenger"):
     if canal == "whatsapp":
@@ -875,6 +881,7 @@ def obtener_o_crear_sesion(sender_id, page_id, canal="messenger"):
             "modo_humano": False,
             "pendiente_recuperacion": False,
             "pendiente_segunda_tanda_combo": False,
+            "fotos_combo_enviadas": False,
             "toque_2_enviado": False,
             "alerta_lead_caliente": False,
             "topic_id": None
@@ -1041,7 +1048,7 @@ def procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=False):
         elif evento_detectado == "ATENCION_ESPECIALIZADA":
             enviar_alertas(f"ATENCIÓN ESPECIALIZADA [{etiqueta_origen}]", resumen_msg, session_key=session_key)
             registrar_en_sheets("Interacciones_y_Mayoristas", [
-                hora_colombia(), "ATENCION ESPECIALIZADA", sender_id, datos.get("nombre"),
+                hora_colombia(), "ATENCIÓN ESPECIALIZADA", sender_id, datos.get("nombre"),
                 telefono_final, datos.get("ciudad_direccion"), detalle_texto, etiqueta_origen
             ])
     elif not sesion.get("venta_registrada"):
@@ -1058,7 +1065,7 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
     es_primera_interaccion = total_msgs_cliente == 1
     espejo_telegram(session_key, sesion, "entrada", mensaje_usuario)
 
-    # Turno 4 (Híbrido): avisa en el tema de Telegram cuando un lead supera el Mensaje 1
+    # Turno 2 (Híbrido): avisa en el tema de Telegram cuando un lead supera el Mensaje 1
     if (
         total_msgs_cliente == 2
         and not sesion.get("alerta_lead_caliente")
@@ -1076,10 +1083,16 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
     if sesion.get("modo_humano"):
         return
 
-    enviar_tanda_combo_inicial = es_primera_interaccion and es_interaccion_combo_pampas_jarron(mensaje_usuario)
+    enviar_tanda_combo_inicial = (
+        not sesion.get("fotos_combo_enviadas")
+        and es_interaccion_combo_pampas_jarron(mensaje_usuario, es_primera_interaccion=es_primera_interaccion)
+    )
     if enviar_tanda_combo_inicial:
+        sesion["fotos_combo_enviadas"] = True
+        print(f"📸 Disparando 2 fotos automáticas del combo para {session_key}", flush=True)
         for url_foto in PRIMERA_TANDA_COMBO_PAMPAS:
             enviar_foto_canal(sesion, url_foto)
+            time.sleep(0.5)
         programar_segunda_tanda_combo_pampas(session_key)
 
     nombre_pagina = sesion["nombre_pagina"]
@@ -1095,7 +1108,7 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
         "Historial de la conversación hasta ahora:\n"
         f"{historial_formateado}\n\n"
         f"Turno actual del Cliente: #{total_msgs_cliente}.\n"
-        "Responde únicamente al último mensaje del Cliente respetando el flujo de 4 turnos y manteniendo toda la memoria previa:"
+        "Responde únicamente al último mensaje del Cliente respetando el flujo de 4 turnos, sin inventar datos fuera del catálogo y manteniendo toda la memoria previa:"
     )
 
     try:
@@ -1106,7 +1119,7 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
         )
         sesion["historial"].append(f"Bot: {texto_ia}")
     except Exception as e:
-        print(f"Error Gemini (Contingencia activa en {nombre_pagina} - {canal}): {e}")
+        print(f"Error Gemini (Contingencia activa en {nombre_pagina} - {canal}): {e}", flush=True)
         mensaje_contingencia = (
             f"¡Hola! 👋 En *{nombre_pagina}* tenemos disponibilidad inmediata con *pago 100% contraentrega* en Bogotá ($10.000) y Soacha ($15.000) — revisas tu pedido al recibirlo y ahí pagas:\n\n"
             "• Combo 5 Pampas 1,70 m + Jarrón 60 cm: $119.500 (50 cm $113.500 | 80 cm $134.500)\n"
