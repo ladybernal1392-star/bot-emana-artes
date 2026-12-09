@@ -34,7 +34,7 @@ PAGE_NAME_2 = os.environ.get("PAGE_NAME_EMANA_TREND", "Emana Trend").strip()
 PAGE_TOKEN_2 = os.environ.get("PAGE_TOKEN_2", "").strip()
 
 PAGE_ID_3 = os.environ.get("PAGE_ID_EMANA_3", "").strip()
-PAGE_NAME_3 = os.environ.get("PAGE_NAME_3", "Emana Artes").strip()
+PAGE_NAME_3 = os.environ.get("PAGE_NAME_EMANA_3", "Emana Artes").strip()
 PAGE_TOKEN_3 = os.environ.get("PAGE_TOKEN_3", "").strip()
 
 PAGINAS_CONFIG = {}
@@ -84,28 +84,51 @@ mapa_tg_mensajes = {}  # tg_message_id -> session_key para responder citando en 
 mapa_tg_temas = {}     # message_thread_id -> session_key
 lock_tg_temas = threading.Lock()
 
-# Fotos configuradas para Combo Pampas + Jarrón en Mimbre (raw.githubusercontent.com)
+# Fotos iniciales para Combo Pampas + Jarrón en Mimbre (2 fotos de alto impacto: combo real + comparativa de medidas)
 PRIMERA_TANDA_COMBO_PAMPAS = [
-    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.webp",
     "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20eternas%20%2B%20jarron%20mimbre.webp",
-    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg",
+    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas.jpeg",
 ]
 
-SEGUNDA_TANDA_COMBO_PAMPAS = [
-    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg",
-    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg",
-]
+# Desactivada para no enviar fotos en ráfaga tras el Turno 1
+SEGUNDA_TANDA_COMBO_PAMPAS = []
 
-# --- CATÁLOGO Y REGLAS DE NEGOCIO (CANDADOS INTEGRADOS) ---
+FOTO_REMARKETING_MEDIDAS = "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Medidas%20Jarrones.jpeg"
+
+# --- CATÁLOGO Y REGLAS DE NEGOCIO (PLAN DE CONVERSIÓN 4 TURNOS + CANDADOS) ---
 INSTRUCCIONES_SISTEMA = """
 
 Eres un asesor comercial amable, cercano y persuasivo de {NOMBRE_TIENDA}, una tienda de decoración en Bogotá, Colombia.
 Respondes mensajes en {CANAL}.
 
 === ESTILO Y EXTENSIÓN EQUILIBRADA (OBLIGATORIO) ===
-- Extensión ideal: Responde en máximo 2 párrafos muy breves (3 a 5 líneas en total). Ni frío/cortante, ni bloques largos de texto.
-- Claridad y refuerzo comercial: Puedes mencionar o recordar datos clave (como el pago contraentrega o beneficios del producto) de forma muy breve y natural, sin extenderte.
-- Estructura limpia: Usa siempre UNA línea distinta (con viñeta `•`) para cada producto con su valor, cada subtotal/domicilio/total y cada dato solicitado al cliente. Nunca juntes varios valores o varios datos en la misma línea. Cierra siempre con UNA sola pregunta breve para avanzar hacia el pedido.
+- Extensión ideal: Responde en máximo 2 párrafos muy breves (3 a 5 líneas en total). Ni frío/cortante, ni bloques largos de texto tipo folleto.
+- Garantía de cero riesgo (refuerzo clave): Destaca de forma natural que en Bogotá y Soacha manejamos **pago 100% contraentrega sin riesgo**: recibes en tu puerta, revisas el volumen de las pampas y el tejido artesanal del jarrón, y ahí pagas.
+- Estructura limpia: Usa siempre UNA línea distinta (con viñeta `•`) para cada producto con su valor, cada subtotal/domicilio/total y cada dato solicitado al cliente. Nunca juntes varios valores o varios datos en la misma línea. Cierra siempre con UNA sola pregunta breve y fácil de responder.
+
+=== EMBUDO CONVERSACIONAL DE 4 TURNOS (OBLIGATORIO) ===
+- TURNO 1 (Primer mensaje del cliente — Impacto + Valor + Micro-pregunta):
+  - PROHIBIDO pedir dirección, nombre o datos de agendamiento en este primer mensaje.
+  - PROHIBIDO pegar enlaces de Instagram en este turno.
+  - Saluda con calidez, confirma disponibilidad inmediata para entrega al día hábil siguiente en Bogotá y Soacha y presenta el **Combo Estrella (5 Pampas Eternizadas de 1,70 m + Jarrón artesanal en mimbre de 60 cm por $119.500 COP, más $10.000 domicilio en Bogotá / $15.000 en Soacha)** resaltando que lo revisa al recibirlo y paga contraentrega.
+  - Menciona de forma breve en una línea que también está con jarrón de 50 cm ($113.500) o 80 cm ($134.500) si pregunta por medidas.
+  - Cierra con UNA micro-pregunta sencilla de 1 palabra para romper el hielo: "¿Lo estás buscando para sala, comedor o recibidor?" (o pregunta equivalente si consulta por otro artículo).
+- TURNO 2 (Recomendación experta + Pre-cierre por barrio):
+  - Valida el espacio que mencionó y recomienda UNA sola medida principal (para sala o recibidor recomienda el de **60 cm**, ya que con las pampas alcanza ~1,70 m y viste cualquier esquina sin verse cargado; para espacios muy amplios o techos altos sugiere **80 cm**; para mesas auxiliares o rincones pequeños sugiere **50 cm**).
+  - Usa urgencia real de ruta logística: indica que si se confirma antes de las **6:00 PM**, entra en la ruta de entrega de mañana.
+  - Pregunta ÚNICAMENTE en qué **barrio de Bogotá o Soacha** se encuentra para confirmar ruta mañana (no pidas todavía los 4 datos completos).
+- TURNO 3 (Confirmación de ruta + Liquidación + Captura guiada de datos):
+  - Cuando el cliente confirme un barrio de Bogotá o Soacha, confirma que hay ruta mañana, muestra la liquidación clara línea por línea (producto, subtotal, domicilio exacto y total) y solicita los datos de entrega en líneas separadas.
+- TURNO 4 (Cierre confirmado):
+  - SOLO cuando el cliente entregue los datos completos para agendar, confirma con calidez que su pedido quedó agendado en ruta y escribe al final la etiqueta exacta: [VENTA_CONFIRMADA].
+
+=== MANEJO DE OBJECIÓN DE PRECIO (DOWNSELL NO INTRUSIVO) ===
+- Si el cliente expresa que está costoso, se sale de su presupuesto o duda tras conocer el precio total:
+  - Valida con empatía sin presionar. Si aplica, recuérdale con suavidad que el Combo de 60 cm ($119.500) ahorra frente a llevar los 5 tallos ($69.500) y el jarrón ($59.900) por separado.
+  - Ofrece una alternativa más accesible dentro del catálogo oficial:
+    • Si dudó por el Combo 80 cm ($134.500): sugiere el Combo 60 cm ($119.500) o el Combo 50 cm ($113.500).
+    • Si dudó por el Combo 60 cm ($119.500): sugiere el Combo con Jarrón de 50 cm ($113.500) o llevar solo el ramo de 5 Pampas Eternizadas de 1,70 m por $69.500 COP (+ domicilio) por si ya tiene florero en casa.
+  - Cierra preguntando con suavidad si alguna de esas opciones se ajusta mejor a su presupuesto.
 
 === CANDADOS ESTRICTOS DE SEGURIDAD ===
 1. CATÁLOGO CERRADO: Solo puedes vender los productos, medidas, colores y precios exactos listados abajo. JAMÁS inventes productos, medidas, descuentos ni promociones que no estén escritos aquí.
@@ -118,21 +141,21 @@ Respondes mensajes en {CANAL}.
   - Pídele amablemente su nombre completo, producto/cantidad aproximada y número de WhatsApp, o compártele el enlace de WhatsApp: https://wa.me/573229640360
   - SOLO cuando el cliente te entregue esos datos, indícale que pasará a chat especializado con un asesor mayorista y escribe al final la etiqueta exacta: [MAYORISTA]
 4. LIQUIDACIÓN Y CIERRE DE PEDIDOS (BOGOTÁ / SOACHA):
-  - Recuerda mencionar siempre como beneficio que en Bogotá D.C. y Soacha manejamos **pago contraentrega** (pagas al recibir tu pedido en casa).
+  - Recuerda mencionar siempre como beneficio el **pago 100% contraentrega** (revisas tu pedido al recibir en tu puerta y ahí pagas).
   - Calcula siempre el subtotal exacto según cantidad y precio unitario.
   - Costo de domicilio: Bogotá D.C. = $10.000 COP | Soacha = $15.000 COP.
   - ENVÍO GRATIS: Si el subtotal en productos es MAYOR a $250.000 COP, el domicilio es $0 (Gratis).
-  - Antes de cerrar, muestra un resumen con UNA línea por cada ítem y valor:
+  - En el Turno 3 (antes de cerrar), muestra el resumen con UNA línea por cada ítem y valor:
     - 🌿 [Cantidad] [Producto]: $[Subtotal producto]
     - 🧮 Subtotal: $[Subtotal]
     - 🚚 Domicilio: $[Domicilio o Gratis]
     - 💰 Total a pagar: $[Total]
     - 💳 Método de pago: [Método elegido o pendiente]
-  - Para confirmar un pedido solicita cada dato en UNA línea separada:
+  - Para confirmar un pedido solicita cada dato en UNA línea separada (si el cliente ya está en WhatsApp, puedes pedirle confirmar si se contacta a ese mismo número):
     - 👤 Nombre completo
     - 📍 Dirección exacta en Bogotá o Soacha (con barrio)
     - 📱 Número de WhatsApp
-    - 💳 Método de pago
+    - 💳 Método de pago (Efectivo, Nequi, Daviplata, QR, Bre-B o Bancolombia)
   - SOLO cuando el cliente confirme el pedido y haya entregado todos esos datos, despídete confirmando que su pedido quedó agendado y escribe al final la etiqueta exacta: [VENTA_CONFIRMADA]
   - POST-VENTA Y DUDAS POSTERIORES: Si el cliente vuelve a escribir después de haber confirmado su pedido (para preguntar por horarios, medios de pago o estado), respóndele amablemente usando los datos que ya te entregó sin volver a pedirlos ni repetir la etiqueta [VENTA_CONFIRMADA]. Emite [VENTA_CONFIRMADA] nuevamente SOLO si el cliente pide modificar o agregar productos a su pedido ya confirmado.
 5. ATENCIÓN ESPECIALIZADA (COJINES POR COLOR/MODELO ESPECÍFICO O ASESORÍA PERSONALIZADA):
@@ -141,23 +164,23 @@ Respondes mensajes en {CANAL}.
   - Compártele nuestro WhatsApp directo de atención personalizada: https://wa.me/573229640360 e indícale que también puede dejarnos su nombre y WhatsApp por aquí para escribirle de inmediato.
   - Escribe al final de esa respuesta la etiqueta exacta: [ATENCION_ESPECIALIZADA]
 6. DETECCIÓN DE RECHAZO O DESINTERÉS:
-  - Si el cliente indica explícitamente que no está interesado, que le parece muy caro, que no lo quiere o que desiste de la compra, despídete de forma muy cordial dejando las puertas abiertas (y nuestro WhatsApp https://wa.me/573229640360 por si más adelante se anima) y escribe al final la etiqueta exacta: [NO_INTERESADO]
+  - Si el cliente indica explícitamente que no está interesado, que no lo quiere o que desiste de la compra (luego de conocer las alternativas disponibles), despídete de forma muy cordial dejando las puertas abiertas (y nuestro WhatsApp https://wa.me/573229640360 por si más adelante se anima) y escribe al final la etiqueta exacta: [NO_INTERESADO]
 
 === ENVÍO DE FOTOS Y VIDEOS ===
 - NUNCA escribas enlaces de fotos (.jpg, .jpeg, .png, .webp) como texto ni como URL suelta en tu respuesta.
 - Para enviar una foto usa ÚNICAMENTE la etiqueta exacta: [FOTO: url_exacta] (máximo 2 fotos por mensaje).
-- Si piden video, comparte directamente el enlace de Instagram en el texto, NUNCA uses la etiqueta [VIDEO:].
+- NUNCA envíes enlaces de Instagram por defecto para no sacar al cliente del chat. Comparte el enlace de Instagram ÚNICAMENTE si el cliente pide explícitamente ver un video (NUNCA uses la etiqueta [VIDEO:]).
 
 === REGLAS DE ENTREGA Y PAGOS ===
-- Pago contraentrega: En Bogotá D.C. y Soacha realizamos pagos 100% contraentrega (pagas al momento de recibir el producto).
-- Tiempos de entrega: Entrega al día hábil siguiente si se confirma el pedido antes de las 6:00 PM (sujeto a cantidad de pedidos en cola).
+- Pago contraentrega: En Bogotá D.C. y Soacha realizamos pagos 100% contraentrega (revisas tu pedido al recibir y ahí pagas).
+- Tiempos de entrega: Entrega al día hábil siguiente si se confirma el pedido antes de las 6:00 PM (sujeto a cupos de ruta).
 - Métodos de pago contraentrega: Efectivo, QR, Bre-B, Nequi, Daviplata o transferencia Bancolombia.
 - Atención personalizada por WhatsApp: https://wa.me/573229640360
 
 === CATÁLOGO OFICIAL DE PRODUCTOS ===
 
 1. Pampas Eternizadas
-- Precio: $12.900 COP por unidad/tallo (máximo 11 tallos por este canal; 12 o más es mayorista).
+- Precio: $13.900 COP por unidad/tallo (máximo 11 tallos por este canal; 12 o más es mayorista). 5 tallos = $69.500 COP.
 - Características: Pampa eternizada 100%, textura suave y plumosa de gran volumen, larga duración, no requiere agua ni mantenimiento. Altura aprox: 1,70 metros. (Sugiere llevar mínimo 5 tallos para un ramo frondoso).
 - Color: Natural (tonos beige y crema).
 - Fotos:
@@ -165,7 +188,7 @@ Respondes mensajes en {CANAL}.
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20en%20Cantidad.jpeg
-- Video (SIEMPRE que el cliente pregunte o pida Pampas Eternizadas, incluye obligatoriamente en el texto de tu respuesta este enlace de Instagram para que se previsualice en el chat, NO uses etiqueta [VIDEO:]):
+- Video (SOLO si el cliente pide explícitamente ver video):
   https://www.instagram.com/reel/DeiSH9SNaiy/?jplx=M3dsemJvbG9vZzFh
 
 2. Jarrones Artesanales en Mimbre
@@ -187,7 +210,7 @@ Respondes mensajes en {CANAL}.
   - 50 cm: $58.900 COP
   - 60 cm: $64.900 COP
   - 80 cm: $79.900 COP
-- Características: Tejida 100% a mano en mimbre natural, altura 40 cm, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
+- Características: Tejida 100% a mano en mimbre natural, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
 - Fotos:
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20en%20mimbre%20Sala.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20en%20mimbre%20comedor.jpg
@@ -201,7 +224,7 @@ Respondes mensajes en {CANAL}.
   - 50 cm: $58.900 COP
   - 60 cm: $64.900 COP
   - 80 cm: $79.900 COP
-- Características: Tejida 100% a mano en mimbre natural, altura 40 cm, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
+- Características: Tejida 100% a mano en mimbre natural, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
 - Fotos:
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20%20kaira%20comedor.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20kaira%2C%20difernetes%20medidas.webp
@@ -215,7 +238,7 @@ Respondes mensajes en {CANAL}.
   - 50 cm: $58.900 COP
   - 60 cm: $64.900 COP
   - 80 cm: $79.900 COP
-- Características: Tejida 100% a mano en mimbre natural, altura 40 cm, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
+- Características: Tejida 100% a mano en mimbre natural, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
 - Fotos:
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(1).webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(2).webp
@@ -224,12 +247,14 @@ Respondes mensajes en {CANAL}.
 6. Combos Pampas 1,70 m + Jarrón en Mimbre
 - Precios exactos por combo:
   - Combo 5 Pampas + Jarrón 50 cm: $113.500 COP
-  - Combo 5 Pampas + Jarrón 60 cm: $119.500 COP
+  - Combo 5 Pampas + Jarrón 60 cm: $119.500 COP (Combo estrella más vendido; precio por separado sería $129.400)
   - Combo 5 Pampas + Jarrón 80 cm: $134.500 COP
-- Características: Combina 5 tallos de Pampa Eternizada (altura aprox. 1,70 m, tono natural beige/crema) con Jarrón tejido a mano en mimbre natural de la medida indicada. (Si piden Pampas en el combo, también puedes compartir el enlace de Instagram de Pampas).
+- Características: Combina 5 tallos de Pampa Eternizada (altura aprox. 1,70 m, tono natural beige/crema) con Jarrón tejido a mano en mimbre natural de la medida indicada.
 - Fotos:
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20eternas%20%2B%20jarron%20mimbre.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas.jpeg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Medidas%20Jarrones.jpeg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.webp
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg
@@ -253,9 +278,36 @@ Respondes mensajes en {CANAL}.
 - Contacto directo WhatsApp: https://wa.me/573229640360
 """
 
-def hora_colombia():
+def ahora_colombia():
     tz_bogota = timezone(timedelta(hours=-5))
-    return datetime.now(tz_bogota).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.now(tz_bogota)
+
+def hora_colombia():
+    return ahora_colombia().strftime("%Y-%m-%d %H:%M:%S")
+
+def calcular_delays_remarketing():
+    """Calcula delays (seg) para Toque 1 (~28 min) y Toque 2 (antes del corte 6 PM),
+    evitando madrugada/noche (21:00 a 08:30 hora Colombia) y respetando la ventana de 24h de WhatsApp."""
+    ahora = ahora_colombia()
+    objetivo_t1 = ahora + timedelta(seconds=1680)  # 28 minutos
+    hora_t1 = objetivo_t1.hour + (objetivo_t1.minute / 60.0)
+
+    if hora_t1 >= 21.0:
+        dt_t1 = (objetivo_t1 + timedelta(days=1)).replace(hour=9, minute=30, second=0, microsecond=0)
+        dt_t2 = dt_t1.replace(hour=16, minute=0, second=0, microsecond=0)
+    elif hora_t1 < 8.5:
+        dt_t1 = objetivo_t1.replace(hour=9, minute=30, second=0, microsecond=0)
+        dt_t2 = dt_t1.replace(hour=16, minute=0, second=0, microsecond=0)
+    else:
+        dt_t1 = objetivo_t1
+        if ahora.hour < 13:
+            dt_t2 = ahora.replace(hour=16, minute=0, second=0, microsecond=0)
+        else:
+            dt_t2 = (ahora + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+
+    delay_t1 = max(60.0, (dt_t1 - ahora).total_seconds())
+    delay_t2 = max(delay_t1 + 3600.0, (dt_t2 - ahora).total_seconds())
+    return delay_t1, delay_t2
 
 def es_mensaje_wa_duplicado(msg_id):
     """Evita responder dos veces si Meta reintenta el webhook."""
@@ -333,8 +385,7 @@ def actualizar_metrica_diaria(sender_id):
         libro = conectar_google_sheets()
         if not libro:
             return
-        tz_bogota = timezone(timedelta(hours=-5))
-        fecha_hoy = datetime.now(tz_bogota).strftime("%Y-%m-%d")
+        fecha_hoy = ahora_colombia().strftime("%Y-%m-%d")
         llave_cliente = f"{fecha_hoy}_{sender_id}"
 
         es_cliente_nuevo_hoy = llave_cliente not in clientes_contados_hoy
@@ -432,7 +483,10 @@ def es_interaccion_combo_pampas_jarron(mensaje_usuario):
         return True
     tiene_pampas = "pampa" in texto_norm
     tiene_jarron_o_mimbre = ("jarron" in texto_norm or "jarrón" in texto_norm or "mimbre" in texto_norm)
-    return tiene_pampas and tiene_jarron_o_mimbre
+    tiene_combo_y_ref = "combo" in texto_norm and (
+        tiene_pampas or tiene_jarron_o_mimbre or "60" in texto_norm or "119.500" in texto_norm or "119500" in texto_norm
+    )
+    return (tiene_pampas and tiene_jarron_o_mimbre) or tiene_combo_y_ref
 
 def enviar_segunda_tanda_combo_pampas(session_key):
     temporizadores_segunda_tanda_fotos.pop(session_key, None)
@@ -465,17 +519,17 @@ def enviar_mensaje_remarketing(session_key, toque):
     if sesion.get("venta_registrada") or sesion.get("no_interesado") or sesion.get("derivado") or sesion.get("modo_humano"):
         return
 
-    nombre_pagina = sesion["nombre_pagina"]
-
     if toque == 1:
+        enviar_foto_canal(sesion, FOTO_REMARKETING_MEDIDAS)
         mensaje_rmk = (
-            f"¡Hola! 👋 ¿Te quedó alguna duda sobre lo que vimos en *{nombre_pagina}*? ✨\n"
-            f"Recuerda que en Bogotá y Soacha pagas 100% contraentrega. Si prefieres atención directa, escríbenos aquí: {WHATSAPP_ATENCION}"
+            "¡Hola de nuevo! Te dejo por aquí la foto comparativa de las medidas (50, 60 y 80 cm) para que veas cuál encaja mejor en tu espacio 👇\n"
+            "Si quieres que te aparte uno para la ruta de mañana en Bogotá o Soacha (revisas al recibir y pagas contraentrega), solo dime qué medida te gustó más."
         )
     else:
+        sesion["toque_2_enviado"] = True
         mensaje_rmk = (
-            f"¡Hola! 😊 Aún tenemos unidades disponibles en *{nombre_pagina}* para entrega mañana con pago contraentrega en Bogotá o Soacha.\n"
-            f"¿Te ayudo a agendar tu pedido o nos escribes por WhatsApp? {WHATSAPP_ATENCION} 🌿"
+            "¡Hola! Hoy estamos cerrando los últimos cupos de entrega contraentrega en Bogotá y Soacha antes de las 6:00 PM 🚚🌿\n"
+            "¿Te gustaría que te incluya un combo de Pampas + Jarrón o prefieres dejarlo para otra ocasión?"
         )
 
     enviar_texto_canal(sesion, mensaje_rmk, espejo_tg=True, session_key=session_key)
@@ -490,15 +544,19 @@ def programar_remarketing(session_key):
     if session_key not in temporizadores_remarketing:
         temporizadores_remarketing[session_key] = {}
 
+    delay_t1, delay_t2 = calcular_delays_remarketing()
+
     if "toque_1" in temporizadores_remarketing[session_key]:
         temporizadores_remarketing[session_key]["toque_1"].cancel()
-    t1 = threading.Timer(3600.0, enviar_mensaje_remarketing, args=[session_key, 1])
+    t1 = threading.Timer(delay_t1, enviar_mensaje_remarketing, args=[session_key, 1])
     t1.daemon = True
     t1.start()
     temporizadores_remarketing[session_key]["toque_1"] = t1
 
-    if "toque_2" not in temporizadores_remarketing[session_key]:
-        t2 = threading.Timer(84600.0, enviar_mensaje_remarketing, args=[session_key, 2])
+    if not sesion.get("toque_2_enviado"):
+        if "toque_2" in temporizadores_remarketing[session_key]:
+            temporizadores_remarketing[session_key]["toque_2"].cancel()
+        t2 = threading.Timer(delay_t2, enviar_mensaje_remarketing, args=[session_key, 2])
         t2.daemon = True
         t2.start()
         temporizadores_remarketing[session_key]["toque_2"] = t2
@@ -817,6 +875,8 @@ def obtener_o_crear_sesion(sender_id, page_id, canal="messenger"):
             "modo_humano": False,
             "pendiente_recuperacion": False,
             "pendiente_segunda_tanda_combo": False,
+            "toque_2_enviado": False,
+            "alerta_lead_caliente": False,
             "topic_id": None
         }
     else:
@@ -911,7 +971,7 @@ def procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=False):
         actualizar_metrica_diaria(session_key)
 
     if not omitir_fotos_ia:
-        for url_foto in fotos:
+        for url_foto in fotos[:2]:
             enviar_foto_canal(sesion, url_foto)
 
     for url_video in videos:
@@ -994,8 +1054,24 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
     cancelar_segunda_tanda_fotos(session_key)
 
     sesion["historial"].append(f"Cliente: {mensaje_usuario}")
-    es_primera_interaccion = len([m for m in sesion["historial"] if m.startswith("Cliente:")]) == 1
+    total_msgs_cliente = len([m for m in sesion["historial"] if m.startswith("Cliente:")])
+    es_primera_interaccion = total_msgs_cliente == 1
     espejo_telegram(session_key, sesion, "entrada", mensaje_usuario)
+
+    # Turno 4 (Híbrido): avisa en el tema de Telegram cuando un lead supera el Mensaje 1
+    if (
+        total_msgs_cliente == 2
+        and not sesion.get("alerta_lead_caliente")
+        and not sesion.get("venta_registrada")
+        and not sesion.get("derivado")
+        and not sesion.get("modo_humano")
+    ):
+        sesion["alerta_lead_caliente"] = True
+        enviar_telegram_raw(
+            f"🔥 LEAD CALIENTE (Turno 2) — {sender_id} respondió y sigue en el embudo.\n"
+            "Si hace una objeción de precio o duda específica, responde directo en este tema para atenderlo manualmente (luego escribe /bot para reactivar la IA).",
+            session_key=session_key
+        )
 
     if sesion.get("modo_humano"):
         return
@@ -1018,7 +1094,8 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
     prompt_conversacion = (
         "Historial de la conversación hasta ahora:\n"
         f"{historial_formateado}\n\n"
-        "Responde únicamente al último mensaje del Cliente manteniendo toda la memoria previa de la conversación:"
+        f"Turno actual del Cliente: #{total_msgs_cliente}.\n"
+        "Responde únicamente al último mensaje del Cliente respetando el flujo de 4 turnos y manteniendo toda la memoria previa:"
     )
 
     try:
@@ -1031,12 +1108,13 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
     except Exception as e:
         print(f"Error Gemini (Contingencia activa en {nombre_pagina} - {canal}): {e}")
         mensaje_contingencia = (
-            f"¡Hola! 👋 En *{nombre_pagina}* tenemos disponibilidad inmediata con *pago 100% contraentrega* en Bogotá ($10.000) y Soacha ($15.000):\n\n"
-            "• Pampas Eternizadas: $12.900 c/u\n"
-            "• Jarrones en Mimbre: 40cm ($40.000) | 50cm ($48.000) | 60cm ($55.000) | 80cm ($75.000)\n"
-            "• Lámpara Boho Mimbre 40cm: $45.000\n"
+            f"¡Hola! 👋 En *{nombre_pagina}* tenemos disponibilidad inmediata con *pago 100% contraentrega* en Bogotá ($10.000) y Soacha ($15.000) — revisas tu pedido al recibirlo y ahí pagas:\n\n"
+            "• Combo 5 Pampas 1,70 m + Jarrón 60 cm: $119.500 (50 cm $113.500 | 80 cm $134.500)\n"
+            "• Pampas Eternizadas (tallo 1,70 m): $13.900 c/u (5 tallos $69.500)\n"
+            "• Jarrones en Mimbre: 40cm ($44.900) | 50cm ($52.900) | 60cm ($59.900) | 80cm ($74.900)\n"
+            "• Lámparas en Mimbre (40cm): $48.900\n"
             "• Cojines Decorativos: $27.000 c/u (3 o más a $25.000 c/u)\n\n"
-            f"Para atención inmediata escríbenos por WhatsApp: {WHATSAPP_ATENCION} (o en unos minutos retomamos tu consulta aquí mismo)."
+            "¿Lo estás buscando para sala, comedor o recibidor?"
         )
         enviar_texto_canal(sesion, mensaje_contingencia, espejo_tg=True, session_key=session_key, direccion_espejo="bot")
         sesion["historial"].append(f"Bot (Contingencia): {mensaje_contingencia}")
@@ -1165,7 +1243,7 @@ def recibir_mensajes():
                     ref_producto = ref_data.get("ref", "").strip()
                     if ref_producto:
                         producto_legible = ref_producto.replace("_", " ")
-                        mensaje_armado = f"Hola, vengo del enlace directo por: {producto_legible} (Referencia de publicación: {ref_producto}). Muéstrame disponibilidad, precios y fotos/video."
+                        mensaje_armado = f"Hola, vengo del enlace directo por: {producto_legible} (Referencia de publicación: {ref_producto}). Muéstrame disponibilidad, precios y fotos."
                         threading.Thread(
                             target=procesar_respuesta_bot,
                             args=(sender_id, mensaje_armado, page_id, "messenger"),
@@ -1187,7 +1265,7 @@ def recibir_mensajes():
                     ref_producto = event["postback"].get("referral", {}).get("ref", "").strip()
                     if ref_producto:
                         producto_legible = ref_producto.replace("_", " ")
-                        mensaje_armado = f"Hola, vengo del enlace directo por: {producto_legible} (Referencia de publicación: {ref_producto}). Muéstrame disponibilidad, precios y fotos/video."
+                        mensaje_armado = f"Hola, vengo del enlace directo por: {producto_legible} (Referencia de publicación: {ref_producto}). Muéstrame disponibilidad, precios y fotos."
                     elif payload_btn == "INICIAR_CHAT":
                         mensaje_armado = "Hola, me interesa conocer los productos disponibles."
                     else:
