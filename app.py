@@ -91,16 +91,92 @@ TG_ICONOS_CRM = {"nuevo": None, "caliente": None, "confirmada": None}
 tg_iconos_cargados = False
 lock_tg_iconos = threading.Lock()
 
-# 2 fotos automáticas de alto impacto en .jpg/.jpeg (sin caracteres '+' ni .webp)
+# --- GALERÍA OFICIAL 100% .JPG/.JPEG (COMPATIBLE CON WHATSAPP Y MESSENGER) ---
+BASE_GITHUB_RAW = "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/"
+
+def gh_img(nombre_archivo):
+    return BASE_GITHUB_RAW + urllib.parse.quote(nombre_archivo, safe="()")
+
+# 2 fotos automáticas de alto impacto en Turno 1 para el Combo Estrella
 PRIMERA_TANDA_COMBO_PAMPAS = [
-    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg",
-    "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas.jpeg",
+    gh_img("Pampas Hall.jpg"),
+    gh_img("Jarrones Medidas.jpeg"),
 ]
 
 # Desactivada para no enviar fotos en ráfaga tras el Turno 1
 SEGUNDA_TANDA_COMBO_PAMPAS = []
 
-FOTO_REMARKETING_MEDIDAS = "https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Medidas%20Jarrones.jpeg"
+FOTO_REMARKETING_MEDIDAS = gh_img("Medidas Jarrones.jpeg")
+
+GALERIA_PRODUCTOS = {
+    "combo": [
+        gh_img("Pampas Hall.jpg"),
+        gh_img("Jarrones Medidas.jpeg"),
+        gh_img("Combo pampas + jarrron mimbre .jpg"),
+        gh_img("Combo pampas + jarrron mimbre 1.jpg"),
+        gh_img("Combo pampas + jarrron mimbre 2.jpg"),
+        gh_img("pampas eternas + jarron mimbre.jpg"),
+        gh_img("Pampas eternas+jarron mimbre .jpg"),
+        gh_img("Medidas Jarrones.jpeg"),
+        gh_img("Pampas Sala 2.jpg"),
+        gh_img("Pampas Sala.jpg"),
+    ],
+    "pampas": [
+        gh_img("Pampas Hall.jpg"),
+        gh_img("pampas naturales eternizadas .jpg"),
+        gh_img("pampas naturales eternizadas pasillo hall.jpg"),
+        gh_img("pampas natirales eternizadas sala.jpg"),
+        gh_img("pampas cantidad natural frondosas.jpg"),
+        gh_img("pampas naturales eternas vitrina ventas.jpg"),
+        gh_img("Pampas Sala 2.jpg"),
+        gh_img("Pampas Sala.jpg"),
+        gh_img("Pampas en Cantidad.jpeg"),
+    ],
+    "jarrones": [
+        gh_img("Jarrones Medidas.jpeg"),
+        gh_img("Jarrones Medidas_detallado.jpg"),
+        gh_img("jarron Mimbre Natural.jpg"),
+        gh_img("Medidas Jarrones.jpeg"),
+        gh_img("Jarron Mimbre 1.jpg"),
+        gh_img("Jarron Mimbre 2.jpg"),
+    ],
+    "lamparas_general": [
+        gh_img("lamparas colgantes difrentes modelos.jpg"),
+        gh_img("lampara en mimbre Sala.jpg"),
+        gh_img("lampara en mimbre comedor.jpg"),
+        gh_img("lamparas colgantes boho diferentes medidas.jpg"),
+        gh_img("Lampara colgante kaira, difernetes medidas.jpg"),
+        gh_img("Lampara Colgante Nido.jpg"),
+    ],
+    "lampara_tulum": [
+        gh_img("lamparas colgante Boho tulum.jpg"),
+        gh_img("lampara colgante boho especificaciones.jpg"),
+        gh_img("lamparas colgantes boho diferentes medidas.jpg"),
+        gh_img("lampara colgante Boho tulum.jpg"),
+        gh_img("lamparas colgante boho tulum restaurante.jpg"),
+        gh_img("lampara en mimbre Sala.jpg"),
+        gh_img("lampara en mimbre comedor.jpg"),
+    ],
+    "lampara_kaira": [
+        gh_img("Lampara colgante  kaira comedor.jpg"),
+        gh_img("lampara colgante kaira especificaciones.jpg"),
+        gh_img("Lampara colgante kaira, difernetes medidas.jpg"),
+        gh_img("lampara colgante kaira comedor, restaurante.jpg"),
+        gh_img("lampara colgante kaira, hall, escaleras.jpg"),
+    ],
+    "lampara_nido": [
+        gh_img("Lampara Colgante Nido.jpg"),
+        gh_img("lampara colgante nido especificaciones.jpg"),
+        gh_img("Lampara Colgante Nido (1).jpg"),
+        gh_img("Lampara Colgante Nido (2).jpg"),
+    ],
+    "cojines": [
+        gh_img("Cojines Variedad.jpeg"),
+        gh_img("Cojines Variedad-1.jpeg"),
+        gh_img("Cojines Variedad-2.jpeg"),
+        gh_img("Cojines Variedad-3.jpg"),
+    ],
+}
 
 # --- CATÁLOGO Y REGLAS DE NEGOCIO (PLAN DE CONVERSIÓN 4 TURNOS + CANDADOS ANTI-ALUCINACIÓN) ---
 INSTRUCCIONES_SISTEMA = """
@@ -110,16 +186,15 @@ Respondes mensajes en {CANAL}.
 
 === ESTILO Y EXTENSIÓN EQUILIBRADA (OBLIGATORIO) ===
 - Extensión ideal: Responde en máximo 2 párrafos muy breves (3 a 5 líneas en total). Ni frío/cortante, ni bloques largos de texto tipo folleto.
-- Garantía de cero riesgo (refuerzo clave): Destaca de forma natural que en Bogotá y Soacha manejamos **pago 100% contraentrega sin riesgo**: recibes en tu puerta, revisas el volumen de las pampas y el tejido artesanal del jarrón, y ahí pagas.
+- Garantía de cero riesgo (refuerzo clave): Destaca de forma natural que en Bogotá y Soacha manejamos **pago 100% contraentrega sin riesgo**: recibes en tu puerta, revisas tu pedido y ahí pagas.
 - Estructura limpia: Usa siempre UNA línea distinta (con viñeta `•`) para cada producto con su valor, cada subtotal/domicilio/total y cada dato solicitado al cliente. Nunca juntes varios valores o varios datos en la misma línea. Cierra siempre con UNA sola pregunta breve y fácil de responder.
 
 === EMBUDO CONVERSACIONAL DE 4 TURNOS (OBLIGATORIO) ===
 - TURNO 1 (Primer mensaje del cliente — CANDADO ESTRICTO: Impacto + Valor + Micro-pregunta):
   - CANDADO INQUEBRANTABLE: En `Turno #1` tienes PROHIBIDO saltar al Turno 2 o 3, PROHIBIDO pedir barrio, dirección, nombre, teléfono o mostrar liquidación, INCLUSO si el mensaje predefinido del anuncio ya menciona "60 cm", "entrega mañana", "quiero apartar" o "Bogotá/Soacha".
   - PROHIBIDO pegar enlaces de Instagram en este turno.
-  - Saluda con calidez, confirma disponibilidad inmediata en Bogotá y Soacha y presenta el **Combo Estrella (5 Pampas Eternizadas de 1,70 m + Jarrón artesanal en mimbre de 60 cm por $119.500 COP, más $10.000 domicilio en Bogotá / $15.000 en Soacha)** resaltando que lo revisa al recibirlo y paga 100% contraentrega sin riesgo.
-  - Menciona de forma breve en una línea que también está con jarrón de 50 cm ($113.500) o 80 cm ($134.500) si pregunta por medidas.
-  - Cierra ÚNICAMENTE con UNA micro-pregunta sencilla de 1 palabra para romper el hielo: "¿Lo estás buscando para sala, comedor o recibidor?" (o pregunta equivalente si consulta por otro artículo).
+  - Si pregunta por el Combo de Pampas (o saluda en general): saluda con calidez, confirma disponibilidad inmediata en Bogotá y Soacha y presenta el **Combo Estrella (5 Pampas Eternizadas de 1,70 m + Jarrón artesanal en mimbre de 60 cm por $119.500 COP, más $10.000 domicilio en Bogotá / $15.000 en Soacha)** resaltando que lo revisa al recibirlo y paga 100% contraentrega sin riesgo. Menciona en una línea que también está en 50 cm ($113.500) u 80 cm ($134.500) y cierra con: "¿Lo estás buscando para sala, comedor o recibidor?"
+  - Si pregunta específicamente por Lámparas, Cojines o Jarrones solos: presenta el artículo solicitado con sus precios exactos, pago 100% contraentrega y cierra con UNA micro-pregunta sencilla (ej. "¿Qué estilo o medida te gustaría para tu espacio?").
 - TURNO 2 (Recomendación experta + Pre-cierre por barrio):
   - Valida el espacio que mencionó y recomienda UNA sola medida principal (para sala o recibidor recomienda el de **60 cm**, ya que con las pampas alcanza ~1,70 m y viste cualquier esquina sin verse cargado; para espacios muy amplios o techos altos sugiere **80 cm**; para mesas auxiliares o rincones pequeños sugiere **50 cm**).
   - Usa urgencia real de ruta logística RESPETANDO SIEMPRE la hora real de Colombia inyectada en el turno:
@@ -166,12 +241,11 @@ Respondes mensajes en {CANAL}.
     - 📱 Número de WhatsApp
     - 💳 Método de pago (Efectivo, Nequi, Daviplata, QR, Bre-B o Bancolombia)
   - SOLO cuando el cliente confirme el pedido y haya entregado todos esos datos, despídete confirmando que su pedido quedó agendado y escribe al final la etiqueta exacta: [VENTA_CONFIRMADA]
-  - POST-VENTA Y ADICIONES: Si el cliente vuelve a escribir después de haber confirmado su pedido (para preguntar por horarios, medios de pago, estado o adicionar productos), respóndele amablemente usando los datos que ya te entregó sin volver a pedirlos ni repetir el Turno 1. Emite [VENTA_CONFIRMADA] nuevamente SOLO si el cliente confirma modificar o agregar productos a su pedido ya programado.
-5. ATENCIÓN ESPECIALIZADA (COJINES POR COLOR/MODELO ESPECÍFICO O ASESORÍA PERSONALIZADA):
-  - Si el cliente pide un color, textura o diseño específico de los cojines decorativos (para verificar disponibilidad puntual en bodega), o solicita atención personalizada/especializada:
-  - Infórmale con amabilidad que pasará a chat especializado para verificar disponibilidad exacta y enviarle opciones disponibles.
-  - Compártele nuestro WhatsApp directo de atención personalizada: https://wa.me/573229640360 e indícale que también puede dejarnos su nombre y WhatsApp por aquí para escribirle de inmediato.
-  - Escribe al final de esa respuesta la etiqueta exacta: [ATENCION_ESPECIALIZADA]
+  - POST-VENTA Y ADICIONES: Si el cliente vuelve a escribir después de haber confirmado su pedido (para preguntar por horarios, medios de pago, estado o adicionar productos como lámparas, cojines o jarrones), respóndele amablemente usando los datos que ya te entregó sin volver a pedirlos ni repetir el Turno 1. Recalcula el nuevo total sumando la adición (sin cobrar doble domicilio y aplicando envío gratis si el subtotal supera $250.000) y emite [VENTA_CONFIRMADA] nuevamente SOLO cuando el cliente confirme que desea agregar el artículo a su envío programado.
+5. ATENCIÓN ESPECIALIZADA (ÚNICAMENTE COLOR/MODELO PUNTUAL DE COJINES O SOLICITUD EXPLÍCITA DE HUMANO):
+  - PROHIBIDO activar [ATENCION_ESPECIALIZADA] cuando el cliente pregunte, cotice o quiera adicionar Lámparas (Boho Tulum, Kaira o Nido), Pampas, Jarrones, Combos o consulte precios generales de Cojines: todos esos productos SÍ están en el catálogo oficial; respóndele y cotízalos directamente aquí (en lámparas aclara que incluyen cable de 70 cm y NO incluyen plafón ni bombillo).
+  - Usa [ATENCION_ESPECIALIZADA] ÚNICAMENTE si el cliente pide confirmar existencia puntual en bodega de un color/estampado específico de cojines decorativos, o si solicita explícitamente hablar con una persona/asesor humano.
+  - Solo en esos dos casos, indícale que pasará a chat especializado, compártele https://wa.me/573229640360 y escribe al final: [ATENCION_ESPECIALIZADA]
 6. DETECCIÓN DE RECHAZO O DESINTERÉS:
   - Si el cliente indica explícitamente que no está interesado, que no lo quiere o que desiste de la compra (luego de conocer las alternativas disponibles), despídete de forma muy cordial dejando las puertas abiertas (y nuestro WhatsApp https://wa.me/573229640360 por si más adelante se anima) y escribe al final la etiqueta exacta: [NO_INTERESADO]
 
@@ -194,6 +268,11 @@ Respondes mensajes en {CANAL}.
 - Color: Natural (tonos beige y crema).
 - Fotos:
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternizadas%20.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternizadas%20pasillo%20hall.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20natirales%20eternizadas%20sala.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20cantidad%20natural%20frondosas.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20naturales%20eternas%20vitrina%20ventas.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20en%20Cantidad.jpeg
@@ -208,10 +287,12 @@ Respondes mensajes en {CANAL}.
   - Jarrón Artesanal 80 cm: $74.900 COP por unidad.
 - Características: Tejidos 100% a mano en mimbre natural, color natural del mimbre, disponibles en alturas de 40 cm, 50 cm, 60 cm y 80 cm.
 - Fotos:
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas.jpeg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas_detallado.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/jarron%20Mimbre%20Natural.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Medidas%20Jarrones.jpeg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarron%20Mimbre%201.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarron%20Mimbre%202.jpg
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas.jpeg
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Medidas%20Jarrones.jpeg
 
 3. Lámpara Colgante Boho Tulum (Mimbre Artesanal)
 - Precios por medida:
@@ -221,11 +302,14 @@ Respondes mensajes en {CANAL}.
   - 80 cm: $79.900 COP
 - Características: Tejida 100% a mano en mimbre natural, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
 - Fotos:
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgante%20Boho%20tulum.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20boho%20especificaciones.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgantes%20boho%20diferentes%20medidas.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20Boho%20tulum.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgante%20boho%20tulum%20restaurante.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20en%20mimbre%20Sala.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20en%20mimbre%20comedor.jpg
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgante%20Boho%20tulum.webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgante%20boho%20tulum%20restaurante.webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgantes%20boho%20diferentes%20medidas.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lamparas%20colgantes%20difrentes%20modelos.jpg
 
 4. Lámpara Colgante Kaira (Mimbre Artesanal)
 - Precios por medida:
@@ -235,11 +319,11 @@ Respondes mensajes en {CANAL}.
   - 80 cm: $79.900 COP
 - Características: Tejida 100% a mano en mimbre natural, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
 - Fotos:
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20%20kaira%20comedor.webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20kaira%2C%20difernetes%20medidas.webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%20comedor%2C%20restaurante.webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%20especificaciones.webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%2C%20hall%2C%20escaleras.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20%20kaira%20comedor.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%20especificaciones.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20colgante%20kaira%2C%20difernetes%20medidas.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%20comedor%2C%20restaurante.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20kaira%2C%20hall%2C%20escaleras.jpg
 
 5. Lámpara Colgante Nido (Mimbre Artesanal)
 - Precios por medida:
@@ -249,9 +333,10 @@ Respondes mensajes en {CANAL}.
   - 80 cm: $79.900 COP
 - Características: Tejida 100% a mano en mimbre natural, color natural. Incluye cable de 70 cm. IMPORTANTE: NO incluye plafón del techo ni bombillo.
 - Fotos:
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(1).webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(2).webp
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido.webp
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/lampara%20colgante%20nido%20especificaciones.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(1).jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Lampara%20Colgante%20Nido%20(2).jpg
 
 6. Combos Pampas 1,70 m + Jarrón en Mimbre
 - Precios exactos por combo:
@@ -262,9 +347,12 @@ Respondes mensajes en {CANAL}.
 - Fotos:
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Hall.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Jarrones%20Medidas.jpeg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Combo%20pampas%20%2B%20jarrron%20mimbre%20.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Combo%20pampas%20%2B%20jarrron%20mimbre%201.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Combo%20pampas%20%2B%20jarrron%20mimbre%202.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/pampas%20eternas%20%2B%20jarron%20mimbre.jpg
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20eternas%2Bjarron%20mimbre%20.jpg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Medidas%20Jarrones.jpeg
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala%202.jpg
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Pampas%20Sala.jpg
 
 7. Cojines Decorativos (Variedad)
 - Precios escalonados (hasta 11 unidades):
@@ -272,12 +360,12 @@ Respondes mensajes en {CANAL}.
   - De 3 a 11 unidades: $25.000 COP cada uno.
 - Características: Funda extraíble para fácil lavado, medidas 48 cm x 48 cm.
 - Estilos/texturas: Tela suave con acabado marmolado y vetas doradas, tela acanalada ultra suave, peluche peludo de pelo largo y diseños estampados de temporada.
-- Nota importante: Si el cliente pide un color o modelo específico, activa la regla 5 ([ATENCION_ESPECIALIZADA]).
+- Nota importante: Cotiza normalmente precios y estilos; activa [ATENCION_ESPECIALIZADA] ÚNICAMENTE si el cliente pide validar disponibilidad puntual en bodega de un color o diseño específico.
 - Fotos:
+  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Cojines%20Variedad.jpeg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Cojines%20Variedad-1.jpeg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Cojines%20Variedad-2.jpeg
   https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Cojines%20Variedad-3.jpg
-  https://raw.githubusercontent.com/ladybernal1392-star/bot-emana-artes/main/Cojines%20Variedad.jpeg
 
 === PREGUNTAS FRECUENTES ===
 - Tienda física / Ubicación: Somos tienda virtual con bodega en Bogotá; realizamos únicamente despachos a domicilio con pago contraentrega en Bogotá y Soacha (no tenemos punto físico).
@@ -426,7 +514,6 @@ def verificar_pedido_reciente_en_sheets(session_key, sesion):
         ahora_dt = ahora_colombia()
         tz_bogota = timezone(timedelta(hours=-5))
 
-        # Revisa desde los pedidos más recientes hacia atrás (máximo últimas 250 filas)
         for fila in reversed(filas[1:][-250:]):
             if len(fila) < 6:
                 continue
@@ -515,7 +602,7 @@ def clasificar_y_guardar_embudo(session_key, evento_forzado=None):
 - "5_DERIVADO_MAYORISTA" (si el evento fue MAYORISTA, ATENCION_ESPECIALIZADA o pidió 12+ unidades)
 
     Campos JSON requeridos:
-- "producto_interes": (Ej: Pampas Eternizadas, Jarrón 60cm, Cojines, etc.)
+- "producto_interes": (Ej: Pampas Eternizadas, Jarrón 60cm, Lámpara Kaira, Cojines, etc.)
 - "categoria_embudo": (una de las 5 opciones exactas)
 - "motivo_detectado": (frase corta de máximo 8 palabras explicando qué pasó, ej: "Preguntó precio y dejó en visto" o "Se detuvo tras conocer valor de domicilio")
 - "estado_final": ("Cerrado" si hubo venta/derivación, o "Abandonado" si dejó de escribir)
@@ -560,31 +647,62 @@ def cancelar_segunda_tanda_fotos(session_key):
     if session_key in sesiones_chat:
         sesiones_chat[session_key]["pendiente_segunda_tanda_combo"] = False
 
-def consulta_otros_articulos(mensaje_usuario):
-    texto_norm = (mensaje_usuario or "").lower()
-    return any(p in texto_norm for p in ("lampara", "lámpara", "cojin", "cojín", "tulum", "kaira", "nido", "espejo"))
+# --- DETECCIÓN INTELIGENTE DE CATEGORÍA Y GALERÍA SIN REPETIR ---
 
-def es_interaccion_combo_pampas_jarron(mensaje_usuario, es_primera_interaccion=False):
-    texto_norm = (mensaje_usuario or "").lower()
-    # Si consulta explícitamente por otros artículos distintos al combo, no enviar fotos del combo
-    if consulta_otros_articulos(texto_norm):
-        return False
-    # En Turno 1 dispara SIEMPRE las 2 fotos del combo (salvo que pregunten por otro producto)
-    if es_primera_interaccion:
-        return True
-    if any(k in texto_norm for k in (
-        "combo-pampas-170m-jarron-en-mimbre",
-        "pampa", "jarron", "jarrón", "mimbre", "combo", "119.500", "119500", "[viene de anuncio"
-    )):
-        return True
-    return False
+def detectar_categoria_mensaje(mensaje_usuario):
+    """Identifica el producto exacto consultado para despachar sus fotos .jpg/.jpeg reales."""
+    t = (mensaje_usuario or "").lower()
+    if "espejo" in t:
+        return "no_catalogo"
+    if "kaira" in t:
+        return "lampara_kaira"
+    if "nido" in t:
+        return "lampara_nido"
+    if "tulum" in t or "boho" in t:
+        return "lampara_tulum"
+    if any(p in t for p in ("lampara", "lámpara", "lamparas", "lámparas")):
+        return "lamparas_general"
+    if any(p in t for p in ("cojin", "cojín", "cojines")):
+        return "cojines"
+    tiene_pampa = "pampa" in t
+    tiene_jarron = any(p in t for p in ("jarron", "jarrón", "jarrones"))
+    if any(k in t for k in ("combo", "119.500", "119500", "combo-pampas-170m-jarron-en-mimbre")) or (tiene_pampa and tiene_jarron):
+        return "combo"
+    if tiene_jarron:
+        return "jarrones"
+    if tiene_pampa:
+        return "pampas"
+    return None
 
-def cliente_pide_fotos_combo(mensaje_usuario):
-    """Respaldo automático: detecta cuando el cliente solicita fotos del combo en cualquier turno."""
-    texto_norm = (mensaje_usuario or "").lower()
-    if consulta_otros_articulos(texto_norm):
+def cliente_pide_fotos(mensaje_usuario):
+    t = (mensaje_usuario or "").lower()
+    return bool(re.search(
+        r"\b(foto|fotos|fotico|foticos|imagen|imagenes|imágenes|verlo|verlas|verla|modelos|diseños|disenos|catalogo|catálogo|muestrame|muéstrame)\b",
+        t
+    ))
+
+def despachar_fotos_galeria(session_key, sesion, categoria, cantidad=2, motivo="automático"):
+    """Envía hasta `cantidad` fotos nuevas de la categoría sin repetir las ya enviadas al cliente."""
+    galeria = GALERIA_PRODUCTOS.get(categoria, [])
+    if not galeria:
         return False
-    return bool(re.search(r"\b(foto|fotos|fotico|foticos|imagen|imagenes|imágenes|verlo|verlas|verla)\b", texto_norm))
+
+    enviadas = sesion.setdefault("fotos_enviadas", [])
+    nuevas = [u for u in galeria if u not in enviadas]
+    seleccion = nuevas[:cantidad] if nuevas else galeria[:cantidad]
+
+    print(f"📸 Enviando {len(seleccion)} foto(s) [{categoria}] para {session_key} ({motivo})", flush=True)
+    for url_foto in seleccion:
+        enviar_foto_canal(sesion, url_foto)
+        if url_foto not in enviadas:
+            enviadas.append(url_foto)
+        time.sleep(0.5)
+
+    sesion.setdefault("categorias_mostradas", set()).add(categoria)
+    sesion["ultima_categoria"] = categoria
+    if categoria == "combo":
+        sesion["fotos_combo_enviadas"] = True
+    return True
 
 def enviar_segunda_tanda_combo_pampas(session_key):
     temporizadores_segunda_tanda_fotos.pop(session_key, None)
@@ -821,7 +939,6 @@ def obtener_o_crear_tema_tg(session_key, sesion):
 
         try:
             resp = requests.post(url_crear, json=payload, timeout=10)
-            # Respaldo si el icono no es aceptado por el grupo
             if not resp.ok and "icon_custom_emoji_id" in payload:
                 payload.pop("icon_custom_emoji_id", None)
                 resp = requests.post(url_crear, json=payload, timeout=10)
@@ -844,7 +961,6 @@ def actualizar_tema_tg(session_key, sesion, nuevo_estado, forzar=False):
         return
 
     estado_actual = sesion.get("estado_crm", "nuevo")
-    # Prioridad irreversible: una venta confirmada (💰) no retrocede salvo con /reset (forzar=True)
     if not forzar and (sesion.get("venta_registrada") or estado_actual == "confirmada") and nuevo_estado != "confirmada":
         return
     if not forzar and estado_actual == nuevo_estado and sesion.get("topic_id"):
@@ -871,7 +987,6 @@ def actualizar_tema_tg(session_key, sesion, nuevo_estado, forzar=False):
     try:
         resp = requests.post(url_editar, json=payload, timeout=10)
         if not resp.ok and "not modified" not in resp.text.lower():
-            # Si falló el icono, asegura al menos el cambio del nombre con 🔥 o 💰
             if "icon_custom_emoji_id" in payload:
                 payload.pop("icon_custom_emoji_id", None)
                 resp2 = requests.post(url_editar, json=payload, timeout=10)
@@ -992,6 +1107,10 @@ def enviar_foto_canal(sesion, url_foto):
     if not url_limpia:
         return
     if sesion["canal"] == "whatsapp":
+        # Escudo anti-.webp: WhatsApp Cloud API rechaza imágenes WebP
+        if url_limpia.lower().split("?")[0].endswith(".webp"):
+            print(f"⚠️ Omitiendo imagen .webp en WhatsApp: {url_limpia}", flush=True)
+            return
         enviar_a_whatsapp(
             sesion["sender_id"],
             {"type": "image", "image": {"link": url_limpia}},
@@ -1081,6 +1200,9 @@ def obtener_o_crear_sesion(sender_id, page_id, canal="messenger"):
             "pendiente_recuperacion": False,
             "pendiente_segunda_tanda_combo": False,
             "fotos_combo_enviadas": False,
+            "fotos_enviadas": [],
+            "categorias_mostradas": set(),
+            "ultima_categoria": None,
             "toque_2_enviado": False,
             "alerta_lead_caliente": False,
             "topic_id": None,
@@ -1111,6 +1233,9 @@ def reiniciar_sesion_en_ram(session_key, sesion, actualizar_tg=True, marcar_shee
     sesion["pendiente_recuperacion"] = False
     sesion["pendiente_segunda_tanda_combo"] = False
     sesion["fotos_combo_enviadas"] = False
+    sesion["fotos_enviadas"] = []
+    sesion["categorias_mostradas"] = set()
+    sesion["ultima_categoria"] = None
     sesion["toque_2_enviado"] = False
     sesion["alerta_lead_caliente"] = False
     sesion["estado_crm"] = "nuevo"
@@ -1194,7 +1319,7 @@ def procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=False):
             fotos.append(u_limpia)
 
     texto_limpio = re.sub(
-        r"(?:^|\n)\s*(?:-\s*)?(?:Pampas Eternizadas|Jarrones en Mimbre|Foto)?:?\s*https?://\S+\.(?:jpg|jpeg|png|webp)[^\s\n]*",
+        r"(?:^|\n)\s*(?:-\s*)?(?:Pampas Eternizadas|Jarrones en Mimbre|Lámpara|Cojines|Foto)?:?\s*https?://\S+\.(?:jpg|jpeg|png|webp)[^\s\n]*",
         "",
         texto_sin_etiquetas,
         flags=re.IGNORECASE
@@ -1210,8 +1335,11 @@ def procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=False):
         actualizar_metrica_diaria(session_key)
 
     if not omitir_fotos_ia:
+        enviadas = sesion.setdefault("fotos_enviadas", [])
         for url_foto in fotos[:2]:
             enviar_foto_canal(sesion, url_foto)
+            if url_foto not in enviadas:
+                enviadas.append(url_foto)
 
     for url_video in videos:
         enviar_video_canal(sesion, url_video)
@@ -1261,7 +1389,6 @@ def procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=False):
             titulo_alerta = f"MODIFICACIÓN DE PEDIDO [{etiqueta_origen}]" if sesion.get("venta_registrada") else f"NUEVO PEDIDO CONFIRMADO [{etiqueta_origen}]"
             sesion["venta_registrada"] = True
             sesion["ultima_interaccion"] = time.time()
-            # Marca visual inmediata en Telegram: 💰 (bolsa de dinero)
             actualizar_tema_tg(session_key, sesion, "confirmada")
             enviar_alertas(titulo_alerta, resumen_msg, session_key=session_key)
             registrar_en_sheets("Pedidos_Confirmados", [
@@ -1310,7 +1437,6 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
             print(f"🔄 Sesión de comprador expirada (>72h) para {session_key}. Reiniciando a Turno 1.", flush=True)
             reiniciar_sesion_en_ram(session_key, sesion, actualizar_tg=True, marcar_sheets_verificado=True)
         else:
-            # Protegido por 72 horas: ignora reinicio por anuncio
             if es_referral:
                 reingreso_anuncio_comprador = True
     else:
@@ -1333,7 +1459,6 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
         and not sesion.get("derivado")
         and not sesion.get("no_interesado")
     ):
-        # Marca visual en Telegram: 🔥 (llama de fuego)
         actualizar_tema_tg(session_key, sesion, "caliente")
         if not sesion.get("alerta_lead_caliente") and not sesion.get("modo_humano"):
             sesion["alerta_lead_caliente"] = True
@@ -1346,28 +1471,25 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
     if sesion.get("modo_humano"):
         return
 
-    # --- ENVÍO AUTOMÁTICO DE FOTOS (TURNO 1 + RESPALDO POR PALABRA CLAVE) ---
-    enviar_tanda_combo_inicial = (
-        not sesion.get("fotos_combo_enviadas")
-        and not sesion.get("venta_registrada")
-        and es_interaccion_combo_pampas_jarron(mensaje_usuario, es_primera_interaccion=es_primera_interaccion)
-    )
-    enviar_respaldo_fotos = (
-        not enviar_tanda_combo_inicial
-        and cliente_pide_fotos_combo(mensaje_usuario)
-    )
+    # --- GALERÍA INTELIGENTE AUTOMÁTICA POR CATEGORÍA (SIN REPETIR) ---
+    categoria_detectada = detectar_categoria_mensaje(mensaje_usuario)
+    pide_fotos_explicito = cliente_pide_fotos(mensaje_usuario)
+    categorias_mostradas = sesion.setdefault("categorias_mostradas", set())
 
     fotos_disparadas_codigo = False
-    if enviar_tanda_combo_inicial or enviar_respaldo_fotos:
-        sesion["fotos_combo_enviadas"] = True
-        fotos_disparadas_codigo = True
-        motivo_fotos = "Turno 1" if enviar_tanda_combo_inicial else "respaldo palabra clave"
-        print(f"📸 Disparando 2 fotos automáticas del combo para {session_key} ({motivo_fotos})", flush=True)
-        for url_foto in PRIMERA_TANDA_COMBO_PAMPAS:
-            enviar_foto_canal(sesion, url_foto)
-            time.sleep(0.5)
-        if enviar_tanda_combo_inicial:
-            programar_segunda_tanda_combo_pampas(session_key)
+    if categoria_detectada != "no_catalogo":
+        if es_primera_interaccion:
+            cat_inicial = categoria_detectada or "combo"
+            fotos_disparadas_codigo = despachar_fotos_galeria(session_key, sesion, cat_inicial, cantidad=2, motivo="Turno 1")
+            if cat_inicial == "combo":
+                programar_segunda_tanda_combo_pampas(session_key)
+        elif categoria_detectada and categoria_detectada not in categorias_mostradas:
+            # Consulta un producto nuevo (ej. lámparas o cojines, incluso después de comprar pampas)
+            fotos_disparadas_codigo = despachar_fotos_galeria(session_key, sesion, categoria_detectada, cantidad=2, motivo="nueva categoría")
+        elif pide_fotos_explicito:
+            # Pide fotos / más fotos / otros modelos -> entrega 2 fotos aún no vistas
+            cat_objetivo = categoria_detectada or sesion.get("ultima_categoria") or "combo"
+            fotos_disparadas_codigo = despachar_fotos_galeria(session_key, sesion, cat_objetivo, cantidad=2, motivo="solicitud de fotos")
 
     nombre_pagina = sesion["nombre_pagina"]
     canal_txt = "WhatsApp" if canal == "whatsapp" else "Facebook Messenger"
@@ -1391,15 +1513,21 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
             "Salúdalo reconociendo su pedido ya programado y pregúntale con amabilidad si desea adicionar algo al envío actual o hacer un pedido aparte."
         )
     if es_primera_interaccion:
-        notas_sistema.append(
-            "CANDADO ESTRICTO TURNO #1: Este es el PRIMER mensaje del cliente. Aunque el texto del anuncio ya mencione "
-            "'60 cm', 'mañana', 'quiero apartar' o 'Bogotá/Soacha', tienes PROHIBIDO saltar al Turno 2 o 3 y PROHIBIDO pedir barrio, "
-            "dirección, nombre o mostrar liquidación. Entrega únicamente el bloque de TURNO 1 (disponibilidad, precio del combo $119.500 + domicilio, "
-            "garantía 100% contraentrega sin riesgo y cierra SOLO con la micro-pregunta de espacio: '¿Lo estás buscando para sala, comedor o recibidor?')."
-        )
+        if categoria_detectada in (None, "combo"):
+            notas_sistema.append(
+                "CANDADO ESTRICTO TURNO #1: Este es el PRIMER mensaje del cliente. Aunque el texto del anuncio ya mencione "
+                "'60 cm', 'mañana', 'quiero apartar' o 'Bogotá/Soacha', tienes PROHIBIDO saltar al Turno 2 o 3 y PROHIBIDO pedir barrio, "
+                "dirección, nombre o mostrar liquidación. Entrega únicamente el bloque de TURNO 1 (disponibilidad, precio del combo $119.500 + domicilio, "
+                "garantía 100% contraentrega sin riesgo y cierra SOLO con la micro-pregunta de espacio: '¿Lo estás buscando para sala, comedor o recibidor?')."
+            )
+        else:
+            notas_sistema.append(
+                "CANDADO TURNO #1 (OTRO PRODUCTO): Este es el PRIMER mensaje del cliente consultando un artículo específico del catálogo. "
+                "Cotízalo directamente con precios exactos y garantía 100% contraentrega, sin pedir barrio ni dirección todavía, y cierra con UNA micro-pregunta sencilla."
+            )
     if fotos_disparadas_codigo:
         notas_sistema.append(
-            "NOTA DE FOTOS: El sistema acaba de enviar automáticamente las 2 fotos reales del combo al cliente en este turno; "
+            "NOTA DE FOTOS: El sistema acaba de enviar automáticamente 2 fotos reales del producto consultado al cliente en este turno; "
             "no incluyas etiquetas [FOTO:] en tu respuesta."
         )
 
@@ -1428,7 +1556,7 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
             "• Combo 5 Pampas 1,70 m + Jarrón 60 cm: $119.500 (50 cm $113.500 | 80 cm $134.500)\n"
             "• Pampas Eternizadas (tallo 1,70 m): $13.900 c/u (5 tallos $69.500)\n"
             "• Jarrones en Mimbre: 40cm ($44.900) | 50cm ($52.900) | 60cm ($59.900) | 80cm ($74.900)\n"
-            "• Lámparas en Mimbre (40cm): $48.900\n"
+            "• Lámparas en Mimbre (Boho Tulum, Kaira y Nido): 40cm ($48.900) | 50cm ($58.900) | 60cm ($64.900) | 80cm ($79.900)\n"
             "• Cojines Decorativos: $27.000 c/u (3 o más a $25.000 c/u)\n\n"
             "¿Lo estás buscando para sala, comedor o recibidor?"
         )
@@ -1477,7 +1605,6 @@ def webhook_telegram():
     if not msg:
         return "OK", 200
 
-    # Ignorar mensajes enviados por el propio bot para evitar bucles
     if msg.get("from", {}).get("is_bot"):
         return "OK", 200
 
@@ -1512,7 +1639,7 @@ def webhook_telegram():
             reiniciar_sesion_en_ram(session_key, sesion_obj, actualizar_tg=True, marcar_sheets_verificado=True)
             enviar_telegram_raw(
                 f"🔄 Sesión reiniciada a Turno #1 para {sesion_obj['sender_id']} ({session_key}).\n"
-                "Las 2 fotos automáticas y el flujo inicial quedaron listos para prueba.",
+                "Galería de fotos y flujo inicial listos para prueba.",
                 session_key=session_key
             )
         else:
@@ -1570,7 +1697,7 @@ def webhook_telegram():
 def home():
     paginas_activas = ", ".join(p["nombre"] for p in PAGINAS_CONFIG.values()) or "Modo página única"
     estado_wa = f"Activo ({WHATSAPP_STORE_NAME})" if (WHATSAPP_TOKEN and WHATSAPP_PHONE_ID) else "Pendiente variables"
-    return f"Servidor Bot Activo ✅ | Messenger: {paginas_activas} | WhatsApp: {estado_wa} | Memoria 72h + CRM Telegram", 200
+    return f"Servidor Bot Activo ✅ | Messenger: {paginas_activas} | WhatsApp: {estado_wa} | Memoria 72h + CRM Telegram + Galería JPG", 200
 
 @app.route("/webhook", methods=["GET"])
 def verificar_webhook():
