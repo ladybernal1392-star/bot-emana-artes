@@ -61,9 +61,11 @@ CALLMEBOT_APIKEY = os.environ.get("CALLMEBOT_APIKEY", "").strip()
 # WhatsApp Atención Personalizada
 WHATSAPP_ATENCION = "https://wa.me/573229640360"
 
-# Google Sheets
+# Google Sheets y Respaldo Anti-Deploy (72 horas)
 GOOGLE_SHEETS_CREDENTIALS = os.environ.get("GOOGLE_SHEETS_CREDENTIALS", "")
 SPREADSHEET_NAME = os.environ.get("SPREADSHEET_NAME", "Control_Ventas_Bot")
+RESPALDO_SHEETS_ACTIVO = os.environ.get("RESPALDO_SHEETS_ACTIVO", "true").strip().lower() == "true"
+EXPIRACION_SESION_SEGUNDOS = 72 * 3600  # 72 horas
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
@@ -83,6 +85,11 @@ lock_wa_ids = threading.Lock()
 mapa_tg_mensajes = {}  # tg_message_id -> session_key para responder citando en Telegram
 mapa_tg_temas = {}     # message_thread_id -> session_key
 lock_tg_temas = threading.Lock()
+
+# Iconos oficiales de temas en Telegram (se cargan desde getForumTopicIconStickers)
+TG_ICONOS_CRM = {"nuevo": None, "caliente": None, "confirmada": None}
+tg_iconos_cargados = False
+lock_tg_iconos = threading.Lock()
 
 # 2 fotos automáticas de alto impacto en .jpg/.jpeg (sin caracteres '+' ni .webp)
 PRIMERA_TANDA_COMBO_PAMPAS = [
@@ -107,18 +114,20 @@ Respondes mensajes en {CANAL}.
 - Estructura limpia: Usa siempre UNA línea distinta (con viñeta `•`) para cada producto con su valor, cada subtotal/domicilio/total y cada dato solicitado al cliente. Nunca juntes varios valores o varios datos en la misma línea. Cierra siempre con UNA sola pregunta breve y fácil de responder.
 
 === EMBUDO CONVERSACIONAL DE 4 TURNOS (OBLIGATORIO) ===
-- TURNO 1 (Primer mensaje del cliente — Impacto + Valor + Micro-pregunta):
-  - PROHIBIDO pedir dirección, nombre o datos de agendamiento en este primer mensaje.
+- TURNO 1 (Primer mensaje del cliente — CANDADO ESTRICTO: Impacto + Valor + Micro-pregunta):
+  - CANDADO INQUEBRANTABLE: En `Turno #1` tienes PROHIBIDO saltar al Turno 2 o 3, PROHIBIDO pedir barrio, dirección, nombre, teléfono o mostrar liquidación, INCLUSO si el mensaje predefinido del anuncio ya menciona "60 cm", "entrega mañana", "quiero apartar" o "Bogotá/Soacha".
   - PROHIBIDO pegar enlaces de Instagram en este turno.
-  - Saluda con calidez, confirma disponibilidad inmediata para entrega al día hábil siguiente en Bogotá y Soacha y presenta el **Combo Estrella (5 Pampas Eternizadas de 1,70 m + Jarrón artesanal en mimbre de 60 cm por $119.500 COP, más $10.000 domicilio en Bogotá / $15.000 en Soacha)** resaltando que lo revisa al recibirlo y paga contraentrega.
+  - Saluda con calidez, confirma disponibilidad inmediata en Bogotá y Soacha y presenta el **Combo Estrella (5 Pampas Eternizadas de 1,70 m + Jarrón artesanal en mimbre de 60 cm por $119.500 COP, más $10.000 domicilio en Bogotá / $15.000 en Soacha)** resaltando que lo revisa al recibirlo y paga 100% contraentrega sin riesgo.
   - Menciona de forma breve en una línea que también está con jarrón de 50 cm ($113.500) o 80 cm ($134.500) si pregunta por medidas.
-  - Cierra con UNA micro-pregunta sencilla de 1 palabra para romper el hielo: "¿Lo estás buscando para sala, comedor o recibidor?" (o pregunta equivalente si consulta por otro artículo).
+  - Cierra ÚNICAMENTE con UNA micro-pregunta sencilla de 1 palabra para romper el hielo: "¿Lo estás buscando para sala, comedor o recibidor?" (o pregunta equivalente si consulta por otro artículo).
 - TURNO 2 (Recomendación experta + Pre-cierre por barrio):
   - Valida el espacio que mencionó y recomienda UNA sola medida principal (para sala o recibidor recomienda el de **60 cm**, ya que con las pampas alcanza ~1,70 m y viste cualquier esquina sin verse cargado; para espacios muy amplios o techos altos sugiere **80 cm**; para mesas auxiliares o rincones pequeños sugiere **50 cm**).
-  - Usa urgencia real de ruta logística: indica que si se confirma antes de las **6:00 PM**, entra en la ruta de entrega de mañana.
-  - Pregunta ÚNICAMENTE en qué **barrio de Bogotá o Soacha** se encuentra para confirmar ruta mañana (no pidas todavía los 4 datos completos).
+  - Usa urgencia real de ruta logística RESPETANDO SIEMPRE la hora real de Colombia inyectada en el turno:
+    - Si es ANTES de las 6:00 PM: indica que si se confirma antes de las **6:00 PM**, entra en la ruta de entrega del día hábil siguiente.
+    - Si YA PASARON las 6:00 PM: PROHIBIDO decir "antes de las 6:00 PM para mañana". Indica que al confirmar ahora queda agendado en nuestro próximo corte de ruta disponible (siguiente día hábil).
+  - Pregunta ÚNICAMENTE en qué **barrio de Bogotá o Soacha** se encuentra para verificar cobertura de ruta (no pidas todavía los 4 datos completos).
 - TURNO 3 (Confirmación de ruta + Liquidación + Captura guiada de datos):
-  - Cuando el cliente confirme un barrio de Bogotá o Soacha, confirma que hay ruta mañana, muestra la liquidación clara línea por línea (producto, subtotal, domicilio exacto y total) y solicita los datos de entrega en líneas separadas.
+  - Cuando el cliente confirme un barrio de Bogotá o Soacha, confirma cobertura de ruta respetando la hora real de Colombia, muestra la liquidación clara línea por línea (producto, subtotal, domicilio exacto y total) y solicita los datos de entrega en líneas separadas.
 - TURNO 4 (Cierre confirmado):
   - SOLO cuando el cliente entregue los datos completos para agendar, confirma con calidez que su pedido quedó agendado en ruta y escribe al final la etiqueta exacta: [VENTA_CONFIRMADA].
 
@@ -126,8 +135,8 @@ Respondes mensajes en {CANAL}.
 - Si el cliente expresa que está costoso, se sale de su presupuesto o duda tras conocer el precio total:
   - Valida con empatía sin presionar. Si aplica, recuérdale con suavidad que el Combo de 60 cm ($119.500) ahorra frente a llevar los 5 tallos ($69.500) y el jarrón ($59.900) por separado.
   - Ofrece una alternativa más accesible dentro del catálogo oficial:
-    • Si dudó por el Combo 80 cm ($134.500): sugiere el Combo 60 cm ($119.500) o el Combo 50 cm ($113.500).
-    • Si dudó por el Combo 60 cm ($119.500): sugiere el Combo con Jarrón de 50 cm ($113.500) o llevar solo el ramo de 5 Pampas Eternizadas de 1,70 m por $69.500 COP (+ domicilio) por si ya tiene florero en casa.
+    - Si dudó por el Combo 80 cm ($134.500): sugiere el Combo 60 cm ($119.500) o el Combo 50 cm ($113.500).
+    - Si dudó por el Combo 60 cm ($119.500): sugiere el Combo con Jarrón de 50 cm ($113.500) o llevar solo el ramo de 5 Pampas Eternizadas de 1,70 m por $69.500 COP (+ domicilio) por si ya tiene florero en casa.
   - Cierra preguntando con suavidad si alguna de esas opciones se ajusta mejor a su presupuesto.
 
 === CANDADOS ESTRICTOS DE SEGURIDAD Y CERO ALUCINACIONES ===
@@ -157,7 +166,7 @@ Respondes mensajes en {CANAL}.
     - 📱 Número de WhatsApp
     - 💳 Método de pago (Efectivo, Nequi, Daviplata, QR, Bre-B o Bancolombia)
   - SOLO cuando el cliente confirme el pedido y haya entregado todos esos datos, despídete confirmando que su pedido quedó agendado y escribe al final la etiqueta exacta: [VENTA_CONFIRMADA]
-  - POST-VENTA Y DUDAS POSTERIORES: Si el cliente vuelve a escribir después de haber confirmado su pedido (para preguntar por horarios, medios de pago o estado), respóndele amablemente usando los datos que ya te entregó sin volver a pedirlos ni repetir la etiqueta [VENTA_CONFIRMADA]. Emite [VENTA_CONFIRMADA] nuevamente SOLO si el cliente pide modificar o agregar productos a su pedido ya confirmado.
+  - POST-VENTA Y ADICIONES: Si el cliente vuelve a escribir después de haber confirmado su pedido (para preguntar por horarios, medios de pago, estado o adicionar productos), respóndele amablemente usando los datos que ya te entregó sin volver a pedirlos ni repetir el Turno 1. Emite [VENTA_CONFIRMADA] nuevamente SOLO si el cliente confirma modificar o agregar productos a su pedido ya programado.
 5. ATENCIÓN ESPECIALIZADA (COJINES POR COLOR/MODELO ESPECÍFICO O ASESORÍA PERSONALIZADA):
   - Si el cliente pide un color, textura o diseño específico de los cojines decorativos (para verificar disponibilidad puntual en bodega), o solicita atención personalizada/especializada:
   - Infórmale con amabilidad que pasará a chat especializado para verificar disponibilidad exacta y enviarle opciones disponibles.
@@ -173,7 +182,7 @@ Respondes mensajes en {CANAL}.
 
 === REGLAS DE ENTREGA Y PAGOS ===
 - Pago contraentrega: En Bogotá D.C. y Soacha realizamos pagos 100% contraentrega (revisas tu pedido al recibir y ahí pagas).
-- Tiempos de entrega: Entrega al día hábil siguiente si se confirma el pedido antes de las 6:00 PM (sujeto a cupos de ruta).
+- Tiempos de entrega: Entrega al día hábil siguiente si se confirma el pedido antes de las 6:00 PM (sujeto a cupos de ruta). Si ya pasaron las 6:00 PM hora Colombia, se programa para el siguiente corte de ruta hábil.
 - Métodos de pago contraentrega: Efectivo, QR, Bre-B, Nequi, Daviplata o transferencia Bancolombia.
 - Atención personalizada por WhatsApp: https://wa.me/573229640360
 
@@ -276,12 +285,31 @@ Respondes mensajes en {CANAL}.
 - Contacto directo WhatsApp: https://wa.me/573229640360
 """
 
+DIAS_SEMANA_ES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+
 def ahora_colombia():
     tz_bogota = timezone(timedelta(hours=-5))
     return datetime.now(tz_bogota)
 
 def hora_colombia():
     return ahora_colombia().strftime("%Y-%m-%d %H:%M:%S")
+
+def contexto_hora_colombia():
+    """Devuelve la hora exacta en Colombia (UTC-5) y el estado del corte logístico de las 6:00 PM."""
+    ahora = ahora_colombia()
+    dia_es = DIAS_SEMANA_ES[ahora.weekday()]
+    hora_12 = ahora.strftime("%I:%M %p").lstrip("0").replace("AM", "a. m.").replace("PM", "p. m.")
+    if ahora.hour < 18:
+        estado_corte = (
+            "ANTES de las 6:00 PM: si el cliente confirma hoy antes de las 6:00 PM, "
+            "entra en la ruta de entrega del día hábil siguiente."
+        )
+    else:
+        estado_corte = (
+            "YA PASARON LAS 6:00 PM DE HOY. PROHIBIDO decir 'si confirmamos antes de las 6:00 PM queda para mañana'. "
+            "Indica que al confirmar ahora queda programado en el siguiente corte de ruta disponible (próximo día hábil)."
+        )
+    return f"Hora actual en Colombia: {dia_es} {ahora.strftime('%Y-%m-%d')} {hora_12}. Regla de corte: {estado_corte}"
 
 def calcular_delays_remarketing():
     """Calcula delays (seg) para Toque 1 (~28 min) y Toque 2 (antes del corte 6 PM),
@@ -377,6 +405,63 @@ def registrar_en_sheets(pestana, fila):
             libro.worksheet(pestana).append_row(fila_limpia)
     except Exception as e:
         print(f"Error guardando en Google Sheets ({pestana}): {e}", flush=True)
+
+def verificar_pedido_reciente_en_sheets(session_key, sesion):
+    """Módulo anti-deploy: verifica en Pedidos_Confirmados si el cliente tiene pedido de las últimas 72 h."""
+    sesion["sheets_verificado"] = True
+    if not RESPALDO_SHEETS_ACTIVO or not GOOGLE_SHEETS_CREDENTIALS:
+        return False
+
+    try:
+        libro = conectar_google_sheets()
+        if not libro:
+            return False
+        sheet = libro.worksheet("Pedidos_Confirmados")
+        filas = sheet.get_all_values()
+        if len(filas) <= 1:
+            return False
+
+        sender_str = str(sesion["sender_id"]).strip()
+        sender_digitos = re.sub(r"\D", "", sender_str)
+        ahora_dt = ahora_colombia()
+        tz_bogota = timezone(timedelta(hours=-5))
+
+        # Revisa desde los pedidos más recientes hacia atrás (máximo últimas 250 filas)
+        for fila in reversed(filas[1:][-250:]):
+            if len(fila) < 6:
+                continue
+            fecha_str = (fila[0] or "").strip()
+            row_sender = (fila[1] or "").strip()
+            row_nombre = (fila[2] or "").strip()
+            row_tel = re.sub(r"\D", "", (fila[3] or "").strip())
+            row_ubicacion = (fila[4] or "").strip()
+            row_detalle = (fila[5] or "").strip()
+
+            coincide = (row_sender == sender_str)
+            if not coincide and len(sender_digitos) >= 10 and row_tel:
+                coincide = (sender_digitos[-10:] == row_tel[-10:])
+            if not coincide:
+                continue
+
+            try:
+                dt_pedido = datetime.strptime(fecha_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=tz_bogota)
+            except ValueError:
+                continue
+
+            if (ahora_dt - dt_pedido).total_seconds() <= EXPIRACION_SESION_SEGUNDOS:
+                sesion["venta_registrada"] = True
+                sesion["fotos_combo_enviadas"] = True
+                sesion["estado_crm"] = "confirmada"
+                sesion["ultima_interaccion"] = dt_pedido.timestamp()
+                sesion["resumen_pedido_sheets"] = (
+                    f"Fecha: {fecha_str} | Cliente: {row_nombre} | Teléfono: {fila[3]} | "
+                    f"Ubicación: {row_ubicacion} | Detalle: {row_detalle}"
+                )
+                print(f"🛡️ Pedido reciente (<72h) recuperado desde Google Sheets para {session_key}", flush=True)
+                return True
+    except Exception as e:
+        print(f"Aviso respaldo Google Sheets ({session_key}): {e}", flush=True)
+    return False
 
 def actualizar_metrica_diaria(sender_id):
     try:
@@ -475,22 +560,31 @@ def cancelar_segunda_tanda_fotos(session_key):
     if session_key in sesiones_chat:
         sesiones_chat[session_key]["pendiente_segunda_tanda_combo"] = False
 
+def consulta_otros_articulos(mensaje_usuario):
+    texto_norm = (mensaje_usuario or "").lower()
+    return any(p in texto_norm for p in ("lampara", "lámpara", "cojin", "cojín", "tulum", "kaira", "nido", "espejo"))
+
 def es_interaccion_combo_pampas_jarron(mensaje_usuario, es_primera_interaccion=False):
     texto_norm = (mensaje_usuario or "").lower()
     # Si consulta explícitamente por otros artículos distintos al combo, no enviar fotos del combo
-    if any(p in texto_norm for p in ("lampara", "lámpara", "cojin", "cojín", "tulum", "kaira", "nido", "espejo")):
+    if consulta_otros_articulos(texto_norm):
         return False
+    # En Turno 1 dispara SIEMPRE las 2 fotos del combo (salvo que pregunten por otro producto)
+    if es_primera_interaccion:
+        return True
     if any(k in texto_norm for k in (
         "combo-pampas-170m-jarron-en-mimbre",
         "pampa", "jarron", "jarrón", "mimbre", "combo", "119.500", "119500", "[viene de anuncio"
     )):
         return True
-    # En el primer mensaje, si solo saluda o pide info/precio, dispara las 2 fotos del combo estrella
-    if es_primera_interaccion and any(s in texto_norm for s in (
-        "hola", "buenas", "buenos", "info", "precio", "disponible", "interesa", "valor", "cuanto", "cuánto", "detalles"
-    )):
-        return True
     return False
+
+def cliente_pide_fotos_combo(mensaje_usuario):
+    """Respaldo automático: detecta cuando el cliente solicita fotos del combo en cualquier turno."""
+    texto_norm = (mensaje_usuario or "").lower()
+    if consulta_otros_articulos(texto_norm):
+        return False
+    return bool(re.search(r"\b(foto|fotos|fotico|foticos|imagen|imagenes|imágenes|verlo|verlas|verla)\b", texto_norm))
 
 def enviar_segunda_tanda_combo_pampas(session_key):
     temporizadores_segunda_tanda_fotos.pop(session_key, None)
@@ -527,7 +621,7 @@ def enviar_mensaje_remarketing(session_key, toque):
         enviar_foto_canal(sesion, FOTO_REMARKETING_MEDIDAS)
         mensaje_rmk = (
             "¡Hola de nuevo! Te dejo por aquí la foto comparativa de las medidas (50, 60 y 80 cm) para que veas cuál encaja mejor en tu espacio 👇\n"
-            "Si quieres que te aparte uno para la ruta de mañana en Bogotá o Soacha (revisas al recibir y pagas contraentrega), solo dime qué medida te gustó más."
+            "Si quieres que te aparte uno para la ruta en Bogotá o Soacha (revisas al recibir y pagas contraentrega), solo dime qué medida te gustó más."
         )
     else:
         sesion["toque_2_enviado"] = True
@@ -589,6 +683,7 @@ def ejecutar_recuperacion_chat(session_key, intento=1):
     )
     historial_formateado = "\n".join(sesion["historial"])
     prompt_recuperacion = (
+        f"{contexto_hora_colombia()}\n\n"
         "Historial de la conversación hasta ahora:\n"
         f"{historial_formateado}\n\n"
         "INSTRUCCIÓN DE CONTINUIDAD: Hace unos minutos hubo una breve intermitencia mientras atendías el último mensaje del Cliente "
@@ -653,24 +748,84 @@ Y en la última línea agrega:
             "detalle_pedido": historial_texto[-300:]
         }
 
+# --- CRM VISUAL EN TELEGRAM (💬 Nuevo -> 🔥 Venta Caliente -> 💰 Venta Confirmada) ---
+
+def cargar_iconos_crm_telegram():
+    """Consulta una sola vez los stickers oficiales permitidos por Telegram para iconos de temas."""
+    global tg_iconos_cargados
+    if tg_iconos_cargados or not TELEGRAM_BOT_TOKEN:
+        return
+    with lock_tg_iconos:
+        if tg_iconos_cargados:
+            return
+        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/getForumTopicIconStickers"
+        try:
+            resp = requests.get(url, timeout=10)
+            if resp.ok:
+                stickers = resp.json().get("result", [])
+                mapa_emoji_id = {}
+                for st in stickers:
+                    em = st.get("emoji")
+                    cid = st.get("custom_emoji_id")
+                    if em and cid and em not in mapa_emoji_id:
+                        mapa_emoji_id[em] = cid
+
+                for candidato in ("💬", "💭", "📝"):
+                    if candidato in mapa_emoji_id:
+                        TG_ICONOS_CRM["nuevo"] = mapa_emoji_id[candidato]
+                        break
+                for candidato in ("🔥", "⚡", "💥"):
+                    if candidato in mapa_emoji_id:
+                        TG_ICONOS_CRM["caliente"] = mapa_emoji_id[candidato]
+                        break
+                for candidato in ("💰", "💵", "💸", "🤑", "✅", "💎"):
+                    if candidato in mapa_emoji_id:
+                        TG_ICONOS_CRM["confirmada"] = mapa_emoji_id[candidato]
+                        break
+                print(f"✅ Iconos CRM Telegram cargados: {TG_ICONOS_CRM}", flush=True)
+        except Exception as e:
+            print(f"Aviso cargando iconos de temas Telegram: {e}", flush=True)
+        finally:
+            tg_iconos_cargados = True
+
+def construir_titulo_tema_tg(sesion, estado):
+    prefijos = {"nuevo": "💬", "caliente": "🔥", "confirmada": "💰"}
+    prefijo = prefijos.get(estado, "💬")
+    canal_corto = "WA" if sesion["canal"] == "whatsapp" else "MSG"
+    return f"{prefijo} {canal_corto} {sesion['sender_id']}"[:128]
+
 def obtener_o_crear_tema_tg(session_key, sesion):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return None
     if sesion.get("topic_id"):
         return sesion["topic_id"]
 
+    cargar_iconos_crm_telegram()
+
     with lock_tg_temas:
         if sesion.get("topic_id"):
             return sesion["topic_id"]
 
-        canal_corto = "WA" if sesion["canal"] == "whatsapp" else "MSG"
-        titulo_tema = f"{canal_corto} {sesion['sender_id']}"[:128]
+        estado_inicial = "confirmada" if sesion.get("venta_registrada") else sesion.get("estado_crm", "nuevo")
+        sesion["estado_crm"] = estado_inicial
+        titulo_tema = construir_titulo_tema_tg(sesion, estado_inicial)
         url_crear = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/createForumTopic"
+
+        payload = {
+            "chat_id": TELEGRAM_CHAT_ID,
+            "name": titulo_tema
+        }
+        icono_id = TG_ICONOS_CRM.get(estado_inicial)
+        if icono_id:
+            payload["icon_custom_emoji_id"] = icono_id
+
         try:
-            resp = requests.post(url_crear, json={
-                "chat_id": TELEGRAM_CHAT_ID,
-                "name": titulo_tema
-            }, timeout=10)
+            resp = requests.post(url_crear, json=payload, timeout=10)
+            # Respaldo si el icono no es aceptado por el grupo
+            if not resp.ok and "icon_custom_emoji_id" in payload:
+                payload.pop("icon_custom_emoji_id", None)
+                resp = requests.post(url_crear, json=payload, timeout=10)
+
             if resp.ok:
                 thread_id = resp.json().get("result", {}).get("message_thread_id")
                 if thread_id:
@@ -682,6 +837,50 @@ def obtener_o_crear_tema_tg(session_key, sesion):
         except Exception as e:
             print(f"Excepción creando tema Telegram: {e}", flush=True)
     return None
+
+def actualizar_tema_tg(session_key, sesion, nuevo_estado, forzar=False):
+    """Actualiza el icono y el prefijo del título del tema en Telegram (💬 -> 🔥 -> 💰)."""
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return
+
+    estado_actual = sesion.get("estado_crm", "nuevo")
+    # Prioridad irreversible: una venta confirmada (💰) no retrocede salvo con /reset (forzar=True)
+    if not forzar and (sesion.get("venta_registrada") or estado_actual == "confirmada") and nuevo_estado != "confirmada":
+        return
+    if not forzar and estado_actual == nuevo_estado and sesion.get("topic_id"):
+        return
+
+    sesion["estado_crm"] = nuevo_estado
+    thread_id = obtener_o_crear_tema_tg(session_key, sesion)
+    if not thread_id:
+        return
+
+    cargar_iconos_crm_telegram()
+    url_editar = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/editForumTopic"
+    payload = {
+        "chat_id": TELEGRAM_CHAT_ID,
+        "message_thread_id": thread_id,
+        "name": construir_titulo_tema_tg(sesion, nuevo_estado)
+    }
+    icono_id = TG_ICONOS_CRM.get(nuevo_estado)
+    if icono_id:
+        payload["icon_custom_emoji_id"] = icono_id
+    elif nuevo_estado == "nuevo":
+        payload["icon_custom_emoji_id"] = ""
+
+    try:
+        resp = requests.post(url_editar, json=payload, timeout=10)
+        if not resp.ok and "not modified" not in resp.text.lower():
+            # Si falló el icono, asegura al menos el cambio del nombre con 🔥 o 💰
+            if "icon_custom_emoji_id" in payload:
+                payload.pop("icon_custom_emoji_id", None)
+                resp2 = requests.post(url_editar, json=payload, timeout=10)
+                if not resp2.ok and "not modified" not in resp2.text.lower():
+                    print(f"Error editando tema Telegram ({resp2.status_code}): {resp2.text}", flush=True)
+            else:
+                print(f"Error editando tema Telegram ({resp.status_code}): {resp.text}", flush=True)
+    except Exception as e:
+        print(f"Excepción editando tema Telegram: {e}", flush=True)
 
 def enviar_telegram_raw(texto, session_key=None, reply_to_message_id=None):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
@@ -884,12 +1083,44 @@ def obtener_o_crear_sesion(sender_id, page_id, canal="messenger"):
             "fotos_combo_enviadas": False,
             "toque_2_enviado": False,
             "alerta_lead_caliente": False,
-            "topic_id": None
+            "topic_id": None,
+            "estado_crm": "nuevo",
+            "ultima_interaccion": time.time(),
+            "resumen_pedido_sheets": None,
+            "sheets_verificado": False
         }
     else:
         sesiones_chat[session_key]["nombre_pagina"] = nombre_pagina
         sesiones_chat[session_key]["page_token"] = page_token
     return session_key, sesiones_chat[session_key]
+
+def reiniciar_sesion_en_ram(session_key, sesion, actualizar_tg=True, marcar_sheets_verificado=False):
+    """Reinicia el estado conversacional al Turno 1 conservando el mismo tema de Telegram."""
+    cancelar_remarketing(session_key)
+    cancelar_recuperacion(session_key)
+    cancelar_segunda_tanda_fotos(session_key)
+    if session_key in temporizadores_embudo:
+        temporizadores_embudo[session_key].cancel()
+
+    sesion["historial"] = []
+    sesion["clasificado"] = False
+    sesion["venta_registrada"] = False
+    sesion["no_interesado"] = False
+    sesion["derivado"] = False
+    sesion["modo_humano"] = False
+    sesion["pendiente_recuperacion"] = False
+    sesion["pendiente_segunda_tanda_combo"] = False
+    sesion["fotos_combo_enviadas"] = False
+    sesion["toque_2_enviado"] = False
+    sesion["alerta_lead_caliente"] = False
+    sesion["estado_crm"] = "nuevo"
+    sesion["ultima_interaccion"] = time.time()
+    sesion["resumen_pedido_sheets"] = None
+    if marcar_sheets_verificado:
+        sesion["sheets_verificado"] = True
+
+    if actualizar_tg and sesion.get("topic_id"):
+        actualizar_tema_tg(session_key, sesion, "nuevo", forzar=True)
 
 def activar_atencion_especializada(sender_id, page_id, motivo="Botón Venta Especializada", canal="messenger"):
     session_key, sesion = obtener_o_crear_sesion(sender_id, page_id, canal=canal)
@@ -900,6 +1131,7 @@ def activar_atencion_especializada(sender_id, page_id, motivo="Botón Venta Espe
         temporizadores_embudo[session_key].cancel()
 
     sesion["derivado"] = True
+    sesion["ultima_interaccion"] = time.time()
     nombre_pagina = sesion["nombre_pagina"]
     etiqueta_origen = nombre_pagina + (" (WhatsApp)" if canal == "whatsapp" else "")
     etiqueta_id = "📱 WhatsApp Cliente:" if canal == "whatsapp" else "🆔 ID Messenger:"
@@ -1028,6 +1260,9 @@ def procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=False):
         if evento_detectado == "VENTA_CONFIRMADA":
             titulo_alerta = f"MODIFICACIÓN DE PEDIDO [{etiqueta_origen}]" if sesion.get("venta_registrada") else f"NUEVO PEDIDO CONFIRMADO [{etiqueta_origen}]"
             sesion["venta_registrada"] = True
+            sesion["ultima_interaccion"] = time.time()
+            # Marca visual inmediata en Telegram: 💰 (bolsa de dinero)
+            actualizar_tema_tg(session_key, sesion, "confirmada")
             enviar_alertas(titulo_alerta, resumen_msg, session_key=session_key)
             registrar_en_sheets("Pedidos_Confirmados", [
                 hora_colombia(), sender_id, datos.get("nombre"), telefono_final,
@@ -1055,45 +1290,84 @@ def procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=False):
         reiniciar_temporizador_embudo(session_key)
         programar_remarketing(session_key)
 
-def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="messenger"):
+def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="messenger", es_referral=False):
     session_key, sesion = obtener_o_crear_sesion(sender_id, page_id, canal=canal)
     cancelar_recuperacion(session_key)
     cancelar_segunda_tanda_fotos(session_key)
 
+    # Respaldo anti-deploy: si no está en RAM, verifica pedidos recientes (<72h) en Google Sheets
+    if not sesion.get("sheets_verificado") and not sesion.get("venta_registrada") and len(sesion["historial"]) == 0:
+        verificar_pedido_reciente_en_sheets(session_key, sesion)
+
+    # --- MEMORIA INTELIGENTE DE 72 HORAS (CON PROTECCIÓN DE COMPRADORES) ---
+    ahora_ts = time.time()
+    tiempo_inactivo = ahora_ts - sesion.get("ultima_interaccion", ahora_ts)
+    tiene_historial = len(sesion["historial"]) > 0
+    reingreso_anuncio_comprador = False
+
+    if sesion.get("venta_registrada"):
+        if tiempo_inactivo > EXPIRACION_SESION_SEGUNDOS:
+            print(f"🔄 Sesión de comprador expirada (>72h) para {session_key}. Reiniciando a Turno 1.", flush=True)
+            reiniciar_sesion_en_ram(session_key, sesion, actualizar_tg=True, marcar_sheets_verificado=True)
+        else:
+            # Protegido por 72 horas: ignora reinicio por anuncio
+            if es_referral:
+                reingreso_anuncio_comprador = True
+    else:
+        if tiene_historial and (tiempo_inactivo > EXPIRACION_SESION_SEGUNDOS or es_referral):
+            motivo_reset = "reingreso por anuncio" if es_referral else "inactividad >72h"
+            print(f"🔄 Reiniciando sesión a Turno 1 para {session_key} ({motivo_reset}).", flush=True)
+            reiniciar_sesion_en_ram(session_key, sesion, actualizar_tg=True)
+
+    sesion["ultima_interaccion"] = ahora_ts
     sesion["historial"].append(f"Cliente: {mensaje_usuario}")
     total_msgs_cliente = len([m for m in sesion["historial"] if m.startswith("Cliente:")])
-    es_primera_interaccion = total_msgs_cliente == 1
+    es_primera_interaccion = (total_msgs_cliente == 1) and not sesion.get("venta_registrada")
     espejo_telegram(session_key, sesion, "entrada", mensaje_usuario)
 
-    # Turno 2 (Híbrido): avisa en el tema de Telegram cuando un lead supera el Mensaje 1
-    if (
-        total_msgs_cliente == 2
-        and not sesion.get("alerta_lead_caliente")
-        and not sesion.get("venta_registrada")
+    # Sincronización CRM visual en Telegram
+    if sesion.get("venta_registrada"):
+        actualizar_tema_tg(session_key, sesion, "confirmada")
+    elif (
+        total_msgs_cliente >= 2
         and not sesion.get("derivado")
-        and not sesion.get("modo_humano")
+        and not sesion.get("no_interesado")
     ):
-        sesion["alerta_lead_caliente"] = True
-        enviar_telegram_raw(
-            f"🔥 LEAD CALIENTE (Turno 2) — {sender_id} respondió y sigue en el embudo.\n"
-            "Si hace una objeción de precio o duda específica, responde directo en este tema para atenderlo manualmente (luego escribe /bot para reactivar la IA).",
-            session_key=session_key
-        )
+        # Marca visual en Telegram: 🔥 (llama de fuego)
+        actualizar_tema_tg(session_key, sesion, "caliente")
+        if not sesion.get("alerta_lead_caliente") and not sesion.get("modo_humano"):
+            sesion["alerta_lead_caliente"] = True
+            enviar_telegram_raw(
+                f"🔥 LEAD CALIENTE (Turno 2) — {sender_id} respondió y sigue en el embudo.\n"
+                "Si hace una objeción de precio o duda específica, responde directo en este tema para atenderlo manualmente (luego escribe /bot para reactivar la IA).",
+                session_key=session_key
+            )
 
     if sesion.get("modo_humano"):
         return
 
+    # --- ENVÍO AUTOMÁTICO DE FOTOS (TURNO 1 + RESPALDO POR PALABRA CLAVE) ---
     enviar_tanda_combo_inicial = (
         not sesion.get("fotos_combo_enviadas")
+        and not sesion.get("venta_registrada")
         and es_interaccion_combo_pampas_jarron(mensaje_usuario, es_primera_interaccion=es_primera_interaccion)
     )
-    if enviar_tanda_combo_inicial:
+    enviar_respaldo_fotos = (
+        not enviar_tanda_combo_inicial
+        and cliente_pide_fotos_combo(mensaje_usuario)
+    )
+
+    fotos_disparadas_codigo = False
+    if enviar_tanda_combo_inicial or enviar_respaldo_fotos:
         sesion["fotos_combo_enviadas"] = True
-        print(f"📸 Disparando 2 fotos automáticas del combo para {session_key}", flush=True)
+        fotos_disparadas_codigo = True
+        motivo_fotos = "Turno 1" if enviar_tanda_combo_inicial else "respaldo palabra clave"
+        print(f"📸 Disparando 2 fotos automáticas del combo para {session_key} ({motivo_fotos})", flush=True)
         for url_foto in PRIMERA_TANDA_COMBO_PAMPAS:
             enviar_foto_canal(sesion, url_foto)
             time.sleep(0.5)
-        programar_segunda_tanda_combo_pampas(session_key)
+        if enviar_tanda_combo_inicial:
+            programar_segunda_tanda_combo_pampas(session_key)
 
     nombre_pagina = sesion["nombre_pagina"]
     canal_txt = "WhatsApp" if canal == "whatsapp" else "Facebook Messenger"
@@ -1103,12 +1377,41 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
         .replace("{CANAL}", canal_txt)
     )
 
+    # --- CONSTRUCCIÓN DEL CONTEXTO DINÁMICO PARA LA IA ---
+    notas_sistema = [contexto_hora_colombia()]
+
+    if sesion.get("resumen_pedido_sheets"):
+        notas_sistema.append(
+            f"MEMORIA DE PEDIDO CONFIRMADO RECIENTE (recuperado de base de datos): {sesion['resumen_pedido_sheets']}. "
+            "El cliente YA tiene este pedido programado; no pidas sus datos de nuevo ni repitas Turno 1."
+        )
+    if reingreso_anuncio_comprador:
+        notas_sistema.append(
+            "NOTA DE REINGRESO: Este cliente YA tiene un pedido confirmado reciente y acaba de escribir entrando de nuevo desde un anuncio. "
+            "Salúdalo reconociendo su pedido ya programado y pregúntale con amabilidad si desea adicionar algo al envío actual o hacer un pedido aparte."
+        )
+    if es_primera_interaccion:
+        notas_sistema.append(
+            "CANDADO ESTRICTO TURNO #1: Este es el PRIMER mensaje del cliente. Aunque el texto del anuncio ya mencione "
+            "'60 cm', 'mañana', 'quiero apartar' o 'Bogotá/Soacha', tienes PROHIBIDO saltar al Turno 2 o 3 y PROHIBIDO pedir barrio, "
+            "dirección, nombre o mostrar liquidación. Entrega únicamente el bloque de TURNO 1 (disponibilidad, precio del combo $119.500 + domicilio, "
+            "garantía 100% contraentrega sin riesgo y cierra SOLO con la micro-pregunta de espacio: '¿Lo estás buscando para sala, comedor o recibidor?')."
+        )
+    if fotos_disparadas_codigo:
+        notas_sistema.append(
+            "NOTA DE FOTOS: El sistema acaba de enviar automáticamente las 2 fotos reales del combo al cliente en este turno; "
+            "no incluyas etiquetas [FOTO:] en tu respuesta."
+        )
+
+    bloque_contexto = "\n".join(f"- {n}" for n in notas_sistema)
     historial_formateado = "\n".join(sesion["historial"])
     prompt_conversacion = (
+        "Contexto en tiempo real del sistema:\n"
+        f"{bloque_contexto}\n\n"
         "Historial de la conversación hasta ahora:\n"
         f"{historial_formateado}\n\n"
         f"Turno actual del Cliente: #{total_msgs_cliente}.\n"
-        "Responde únicamente al último mensaje del Cliente respetando el flujo de 4 turnos, sin inventar datos fuera del catálogo y manteniendo toda la memoria previa:"
+        "Responde únicamente al último mensaje del Cliente respetando el flujo de 4 turnos, la hora real de Colombia y el catálogo oficial:"
     )
 
     try:
@@ -1141,16 +1444,29 @@ def procesar_respuesta_bot(sender_id, mensaje_usuario, page_id=None, canal="mess
         reiniciar_temporizador_embudo(session_key)
         return
 
-    procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=enviar_tanda_combo_inicial)
+    procesar_salida_ia(session_key, sesion, texto_ia, omitir_fotos_ia=fotos_disparadas_codigo)
 
 def buscar_sesion_por_texto(identificador):
     ident = (identificador or "").strip()
     if ident in sesiones_chat:
         return ident, sesiones_chat[ident]
+    ident_digitos = re.sub(r"\D", "", ident)
     for k, s in sesiones_chat.items():
         if str(s.get("sender_id")) == ident or k.endswith(f"_{ident}"):
             return k, s
+        if ident_digitos and len(ident_digitos) >= 10:
+            s_digitos = re.sub(r"\D", "", str(s.get("sender_id", "")))
+            if s_digitos.endswith(ident_digitos[-10:]):
+                return k, s
     return None, None
+
+def extraer_session_key_desde_reply(msg):
+    """Respaldo tras reinicio de Render: intenta leer 'Key: ...' del mensaje citado en Telegram."""
+    reply_texto = (msg.get("reply_to_message", {}).get("text") or "").strip()
+    if not reply_texto:
+        return None
+    m = re.search(r"Key:\s*(\S+)", reply_texto)
+    return m.group(1).strip() if m else None
 
 # --- RUTAS DEL SERVIDOR WEBHOOK ---
 
@@ -1181,6 +1497,37 @@ def webhook_telegram():
         session_key = mapa_tg_temas[thread_id]
     elif reply_id and reply_id in mapa_tg_mensajes:
         session_key = mapa_tg_mensajes[reply_id]
+    else:
+        key_reply = extraer_session_key_desde_reply(msg)
+        if key_reply and key_reply in sesiones_chat:
+            session_key = key_reply
+
+    # --- COMANDO /reset PARA LIMPIAR SESIÓN DE PRUEBAS ---
+    if texto_tg.lower().startswith("/reset"):
+        partes = texto_tg.split(maxsplit=1)
+        if len(partes) > 1:
+            session_key, _ = buscar_sesion_por_texto(partes[1])
+        if session_key and session_key in sesiones_chat:
+            sesion_obj = sesiones_chat[session_key]
+            reiniciar_sesion_en_ram(session_key, sesion_obj, actualizar_tg=True, marcar_sheets_verificado=True)
+            enviar_telegram_raw(
+                f"🔄 Sesión reiniciada a Turno #1 para {sesion_obj['sender_id']} ({session_key}).\n"
+                "Las 2 fotos automáticas y el flujo inicial quedaron listos para prueba.",
+                session_key=session_key
+            )
+        else:
+            aviso_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+            payload_aviso = {
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": "ℹ️ No hay sesión activa en RAM para este tema (puede haberse limpiado tras un reinicio de Render). Si buscas un número específico usa: /reset 573XXXXXXXXX"
+            }
+            if thread_id:
+                payload_aviso["message_thread_id"] = thread_id
+            try:
+                requests.post(aviso_url, json=payload_aviso, timeout=10)
+            except Exception:
+                pass
+        return "OK", 200
 
     if texto_tg.lower().startswith("/bot") or texto_tg.lower() == "bot":
         partes = texto_tg.split(maxsplit=1)
@@ -1199,6 +1546,7 @@ def webhook_telegram():
             if session_key and session_key in sesiones_chat and texto_a_enviar:
                 sesion_obj = sesiones_chat[session_key]
                 sesion_obj["modo_humano"] = True
+                sesion_obj["ultima_interaccion"] = time.time()
                 cancelar_remarketing(session_key)
                 cancelar_recuperacion(session_key)
                 cancelar_segunda_tanda_fotos(session_key)
@@ -1209,6 +1557,7 @@ def webhook_telegram():
     if session_key and session_key in sesiones_chat:
         sesion_obj = sesiones_chat[session_key]
         sesion_obj["modo_humano"] = True
+        sesion_obj["ultima_interaccion"] = time.time()
         cancelar_remarketing(session_key)
         cancelar_recuperacion(session_key)
         cancelar_segunda_tanda_fotos(session_key)
@@ -1221,7 +1570,7 @@ def webhook_telegram():
 def home():
     paginas_activas = ", ".join(p["nombre"] for p in PAGINAS_CONFIG.values()) or "Modo página única"
     estado_wa = f"Activo ({WHATSAPP_STORE_NAME})" if (WHATSAPP_TOKEN and WHATSAPP_PHONE_ID) else "Pendiente variables"
-    return f"Servidor Bot Activo ✅ | Messenger: {paginas_activas} | WhatsApp: {estado_wa}", 200
+    return f"Servidor Bot Activo ✅ | Messenger: {paginas_activas} | WhatsApp: {estado_wa} | Memoria 72h + CRM Telegram", 200
 
 @app.route("/webhook", methods=["GET"])
 def verificar_webhook():
@@ -1259,7 +1608,7 @@ def recibir_mensajes():
                         mensaje_armado = f"Hola, vengo del enlace directo por: {producto_legible} (Referencia de publicación: {ref_producto}). Muéstrame disponibilidad, precios y fotos."
                         threading.Thread(
                             target=procesar_respuesta_bot,
-                            args=(sender_id, mensaje_armado, page_id, "messenger"),
+                            args=(sender_id, mensaje_armado, page_id, "messenger", True),
                             daemon=True
                         ).start()
                     continue
@@ -1287,7 +1636,7 @@ def recibir_mensajes():
                     if mensaje_armado:
                         threading.Thread(
                             target=procesar_respuesta_bot,
-                            args=(sender_id, mensaje_armado, page_id, "messenger"),
+                            args=(sender_id, mensaje_armado, page_id, "messenger", bool(ref_producto)),
                             daemon=True
                         ).start()
                     continue
@@ -1314,7 +1663,7 @@ def recibir_mensajes():
                     if mensaje_final:
                         threading.Thread(
                             target=procesar_respuesta_bot,
-                            args=(sender_id, mensaje_final, page_id, "messenger"),
+                            args=(sender_id, mensaje_final, page_id, "messenger", False),
                             daemon=True
                         ).start()
 
@@ -1347,6 +1696,7 @@ def recibir_mensajes():
                         texto_wa = (msg.get("button", {}).get("text") or "").strip()
 
                     ref_wa = msg.get("referral") or {}
+                    es_referral = bool(ref_wa)
                     if ref_wa:
                         titulo_ref = (ref_wa.get("headline") or ref_wa.get("source_url") or ref_wa.get("source_id") or "").strip()
                         if titulo_ref:
@@ -1356,7 +1706,7 @@ def recibir_mensajes():
                     if texto_wa:
                         threading.Thread(
                             target=procesar_respuesta_bot,
-                            args=(remitente, texto_wa, phone_id, "whatsapp"),
+                            args=(remitente, texto_wa, phone_id, "whatsapp", es_referral),
                             daemon=True
                         ).start()
 
